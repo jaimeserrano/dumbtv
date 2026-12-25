@@ -9,13 +9,18 @@ import android.net.Uri;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * The titles the hero banner rotates through. They come from {@code library/library.conf}
@@ -31,6 +36,7 @@ import java.util.Map;
 final class Library {
     static final String DIR = Config.LIBRARY_DIR;
     static final String FILE = Config.LIBRARY_FILE;
+    static final long HIDE_AFTER_MS = 7L * 86_400_000L;
 
     static final class Entry {
         final String image, title, pkg, uri;
@@ -78,7 +84,84 @@ final class Library {
         return out;
     }
 
-    /** The titles whose picture exists and whose app is installed and enabled. */
+    /** Stable key matching a recommendation across daily re-syncs. */
+    static String clickKey(String pkg, String title) {
+        String p = pkg == null ? "" : pkg.trim().toLowerCase(Locale.ROOT);
+        String t = title == null ? "" : title.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return p + "|" + t;
+    }
+
+    /** True once a clicked title has lived past the 1-week grace window. */
+    static boolean isExpired(Long clickedAt, long now) {
+        return clickedAt != null && clickedAt > 0 && (now - clickedAt) >= HIDE_AFTER_MS;
+    }
+
+    /** Parses key=epochMs lines, keeping the earliest timestamp per key. */
+    static Map<String, Long> parseClicks(List<String> lines) {
+        Map<String, Long> out = new TreeMap<>();
+        for (String raw : lines) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            int eq = line.lastIndexOf('=');
+            if (eq <= 0) continue;
+            String k = line.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+            if (k.isEmpty()) continue;
+            try {
+                long ts = Long.parseLong(line.substring(eq + 1).trim());
+                if (ts <= 0) continue;
+                Long prev = out.get(k);
+                if (prev == null || ts < prev) out.put(k, ts);
+            } catch (NumberFormatException ignored) {
+                // skip malformed timestamps
+            }
+        }
+        return out;
+    }
+
+    private static Map<String, Long> loadClicks(Config cfg) {
+        File f = cfg.libraryClicksFile();
+        if (f == null || !f.isFile()) return new TreeMap<>();
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(
+                new FileInputStream(f), StandardCharsets.UTF_8))) {
+            for (String line; (line = r.readLine()) != null; ) lines.add(line);
+        } catch (IOException e) {
+            return new TreeMap<>();
+        }
+        return parseClicks(lines);
+    }
+
+    /** Records the first click time for an entry; later clicks do not reset the 7-day clock. */
+    static void recordClick(Config cfg, Entry e, long now) {
+        if (cfg == null || e == null || now <= 0) return;
+        File f = cfg.libraryClicksFile();
+        if (f == null) return;
+        String key = clickKey(e.pkg, e.title);
+        Map<String, Long> clicks = loadClicks(cfg);
+        if (clicks.containsKey(key)) return;
+        clicks.put(key, now);
+        File parent = f.getParentFile();
+        if (parent != null) parent.mkdirs();
+        File tmp = new File(parent, f.getName() + ".tmp");
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
+            w.write("# library banner first-click timestamps (epoch ms); titles hide 7 days after click\n");
+            for (Map.Entry<String, Long> kv : clicks.entrySet()) {
+                w.write(kv.getKey());
+                w.write('=');
+                w.write(Long.toString(kv.getValue()));
+                w.write('\n');
+            }
+        } catch (IOException ignored) {
+            tmp.delete();
+            return;
+        }
+        if (!tmp.renameTo(f)) {
+            if (f.delete()) tmp.renameTo(f);
+            else tmp.delete();
+        }
+    }
+
+    /** The titles whose picture exists, whose app is installed/enabled, and not expired after click. */
     static List<Entry> load(Context c, Config cfg) {
         List<Entry> out = new ArrayList<>();
         File dir = cfg.libraryDir();
@@ -90,8 +173,11 @@ final class Library {
         } catch (IOException e) {
             return out;
         }
+        Map<String, Long> clicks = loadClicks(cfg);
+        long now = System.currentTimeMillis();
         PackageManager pm = c.getPackageManager();
         for (Entry e : parse(lines)) {
+            if (isExpired(clicks.get(clickKey(e.pkg, e.title)), now)) continue;
             File f = new File(dir, e.image);
             if (!f.isFile()) continue;
             try {
@@ -107,10 +193,12 @@ final class Library {
     }
 
     /**
-     * Opens the title in its app. The deep link goes to that app only; when the app does not
-     * answer it, the app opens on its own home screen instead.
+     * Opens the title in its app. Records first click so it auto-hides after 7 days.
+     * The deep link goes to that app only; when the app does not answer it, the app
+     * opens on its own home screen instead.
      */
     static void open(Context c, Entry e) {
+        recordClick(Config.get(c), e, System.currentTimeMillis());
         PackageManager pm = c.getPackageManager();
         int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP;
         if (!e.uri.isEmpty()) {

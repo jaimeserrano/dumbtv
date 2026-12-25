@@ -174,7 +174,7 @@ final class Config {
     /** Folder of wallpapers, next to home.conf, that Background › Image file rotates through. */
     static final String WALLPAPERS = "wallpapers";
     /** Folder and list of {@link Library}, next to home.conf like the wallpapers. */
-    static final String LIBRARY_DIR = "library", LIBRARY_FILE = "library.conf";
+    static final String LIBRARY_DIR = "library", LIBRARY_FILE = "library.conf", LIBRARY_CLICKS_FILE = "library-clicks.conf";
     private static final String OFFSET = "wallpaper.offset";
 
     private static final int[] ACCENTS = {
@@ -485,6 +485,11 @@ final class Config {
             if (new File(media, LIBRARY_FILE).isFile()) return media;
         }
         return null;
+    }
+
+    /** Click history file for auto-hiding banner titles 7 days after first click. */
+    File libraryClicksFile() {
+        return new File(shared != null ? shared : dir, LIBRARY_CLICKS_FILE);
     }
 
     private static void addPictures(File folder, List<File> out) {

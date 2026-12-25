@@ -297,11 +297,7 @@ final class Hero extends FrameLayout {
         Library.Entry e = entries.get(index);
         title.setText(e.title);
         String app = e.appLabel == null ? e.pkg : e.appLabel.toString();
-        String watch = getContext().getString(R.string.library_watch);
-        String hint = isFocused() ? (entries.size() > 1
-                ? "   ·   " + watch + "   ·   " + getContext().getString(R.string.library_more)
-                : "   ·   " + watch) : "";
-        sub.setText(app.toUpperCase(java.util.Locale.ROOT) + hint);
+        sub.setText(app.toUpperCase(java.util.Locale.ROOT));
         caption.setAlpha(0f);
         caption.animate().alpha(1f).setDuration(350).start();
     }

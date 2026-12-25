@@ -34,6 +34,20 @@ public final class LibraryTest {
         Library.Entry x = got.get(3);
         check(x.extras.size() == 2 && "2".equals(x.extras.get("b")), "extras trimmed, junk skipped");
         check(!st.key().equals(moana.key()), "keys differ");
+
+        // Click-expiry checks (keep 7 days after first click, then permanently hide)
+        String ck = Library.clickKey("com.netflix.ninja", "  Stranger   Things ");
+        check(ck.equals("com.netflix.ninja|stranger things"), "clickKey normalized: " + ck);
+        java.util.Map<String, Long> clicks = Library.parseClicks(Arrays.asList(
+                "# comment",
+                "com.netflix.ninja|stranger things=2000",
+                "com.netflix.ninja|stranger things=1000",
+                "badline",
+                "com.hbo.hbonow|the pitt=notanumber"));
+        check(clicks.size() == 1 && Long.valueOf(1000L).equals(clicks.get(ck)), "earliest timestamp kept");
+        check(!Library.isExpired(null, 10_000_000_000L), "unclicked never expires");
+        check(!Library.isExpired(1000L, 1000L + Library.HIDE_AFTER_MS - 1), "visible before 7 days");
+        check(Library.isExpired(1000L, 1000L + Library.HIDE_AFTER_MS), "hidden at 7 days");
         System.out.println("LibraryTest ok");
     }
 }
