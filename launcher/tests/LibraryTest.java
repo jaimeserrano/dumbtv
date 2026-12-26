@@ -66,26 +66,39 @@ public final class LibraryTest {
         check(Library.isExpired(1000L, 1000L + twoWeeks, smart.get(2).hideAfterMs), "comfort hidden at 14d");
         check(Library.isExpired(1000L, 1000L + 3_600_000L, smart.get(0).hideAfterMs), "episode hidden at 60m");
 
-        // Subset selection from a large pool (max 8 visible, _pin=1 always first, prefers unseen picks)
+        // Balanced bucket subset selection: 1 pinned + 4 recent + 10 picks + 4 comfort -> max 8 (1 pinned, 2 recent, 3 picks, 2 comfort)
         java.util.List<String> poolLines = new java.util.ArrayList<>();
         poolLines.add("p1.jpg | Ep One | com.apple.atve.amazon.appletv | https://tv.apple.com/1 | _pin=1,_hide_min=60");
-        poolLines.add("p2.jpg | Binge One | com.disney.disneyplus | https://www.disneyplus.com/1 | _pin=1,_hide_min=20160");
-        for (int i = 1; i <= 14; i++) {
-            poolLines.add("m" + i + ".jpg | Movie " + i + " | com.netflix.ninja | https://www.netflix.com/title/" + i + " | source=30");
+        for (int i = 1; i <= 4; i++) {
+            poolLines.add("r" + i + ".jpg | Recent " + i + " | com.netflix.ninja | https://www.netflix.com/title/10" + i + " | source=30,_cat=recent");
+        }
+        for (int i = 1; i <= 10; i++) {
+            poolLines.add("m" + i + ".jpg | Movie " + i + " | com.netflix.ninja | https://www.netflix.com/title/20" + i + " | source=30");
+        }
+        for (int i = 1; i <= 4; i++) {
+            poolLines.add("c" + i + ".jpg | Comfort " + i + " | com.disney.disneyplus | https://www.disneyplus.com/" + i + " | _cat=comfort,_hide_min=20160");
         }
         List<Library.Entry> bigPool = Library.parse(poolLines);
+        check(Library.Entry.CAT_RECENT.equals(bigPool.get(1).category) && bigPool.get(1).extras.size() == 1, "_cat=recent parsed & stripped");
+        check(Library.Entry.CAT_COMFORT.equals(bigPool.get(15).category) && bigPool.get(15).extras.isEmpty(), "_cat=comfort parsed & stripped");
         java.util.Random rng = new java.util.Random(42);
         List<Library.Entry> sub1 = Library.selectSubset(bigPool, null, 8, rng);
         check(sub1.size() == 8, "capped at 8, got " + sub1.size());
-        check(sub1.get(0).title.equals("Ep One") && sub1.get(1).title.equals("Binge One"), "pinned always first");
+        check(sub1.get(0).title.equals("Ep One"), "pinned always first");
+        int nRec1 = 0, nCom1 = 0, nPick1 = 0;
+        for (int i = 1; i < sub1.size(); i++) {
+            String cat = sub1.get(i).category;
+            if (Library.Entry.CAT_RECENT.equals(cat)) nRec1++;
+            else if (Library.Entry.CAT_COMFORT.equals(cat)) nCom1++;
+            else nPick1++;
+        }
+        check(nRec1 == 2 && nCom1 == 2 && nPick1 == 3, "balanced buckets (got r=" + nRec1 + " c=" + nCom1 + " p=" + nPick1 + ")");
         List<Library.Entry> sub2 = Library.selectSubset(bigPool, sub1, 8, rng);
-        check(sub2.size() == 8, "second subset capped at 8");
-        check(sub2.get(0).title.equals("Ep One") && sub2.get(1).title.equals("Binge One"), "pinned kept on reshuffle");
-        // 14 unpinned items, 6 shown in sub1 -> 8 fresh unpinned items remain, so all 6 unpinned slots in sub2 must be fresh!
+        check(sub2.size() == 8 && sub2.get(0).title.equals("Ep One"), "second subset capped at 8 & pinned kept");
         java.util.Set<String> sub1Unpinned = new java.util.HashSet<>();
-        for (int i = 2; i < sub1.size(); i++) sub1Unpinned.add(sub1.get(i).title);
-        for (int i = 2; i < sub2.size(); i++) {
-            check(!sub1Unpinned.contains(sub2.get(i).title), "fresh unpinned preferred: " + sub2.get(i).title);
+        for (int i = 1; i < sub1.size(); i++) sub1Unpinned.add(sub1.get(i).title);
+        for (int i = 1; i < sub2.size(); i++) {
+            check(!sub1Unpinned.contains(sub2.get(i).title), "fresh unpinned preferred across all buckets: " + sub2.get(i).title);
         }
         System.out.println("LibraryTest ok");
     }

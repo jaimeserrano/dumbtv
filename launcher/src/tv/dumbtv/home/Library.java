@@ -43,7 +43,11 @@ final class Library {
     static final long HIDE_AFTER_MS = 7L * 86_400_000L;
 
     static final class Entry {
-        final String image, title, pkg, uri;
+        static final String CAT_PICK = "pick";
+        static final String CAT_RECENT = "recent";
+        static final String CAT_COMFORT = "comfort";
+
+        final String image, title, pkg, uri, category;
         final Map<String, String> extras;
         final long hideAfterMs;
         final boolean pinned;
@@ -51,11 +55,11 @@ final class Library {
         CharSequence appLabel;
 
         Entry(String image, String title, String pkg, String uri, Map<String, String> extras) {
-            this(image, title, pkg, uri, extras, HIDE_AFTER_MS, false);
+            this(image, title, pkg, uri, extras, HIDE_AFTER_MS, false, CAT_PICK);
         }
 
         Entry(String image, String title, String pkg, String uri, Map<String, String> extras,
-                long hideAfterMs, boolean pinned) {
+                long hideAfterMs, boolean pinned, String category) {
             this.image = image;
             this.title = title;
             this.pkg = pkg;
@@ -63,12 +67,13 @@ final class Library {
             this.extras = extras;
             this.hideAfterMs = hideAfterMs > 0 ? hideAfterMs : HIDE_AFTER_MS;
             this.pinned = pinned;
+            this.category = (category == null || category.isEmpty()) ? CAT_PICK : category;
         }
 
         /** Same title, same picture on disk: nothing to reload. */
         String key() {
             return image + "|" + title + "|" + pkg + "|" + uri + "|" + extras + "|" + hideAfterMs
-                    + "|" + pinned + (file == null ? "" : "|" + file.lastModified());
+                    + "|" + pinned + "|" + category + (file == null ? "" : "|" + file.lastModified());
         }
     }
 
@@ -88,6 +93,7 @@ final class Library {
             Map<String, String> extras = new LinkedHashMap<>();
             long hideAfterMs = HIDE_AFTER_MS;
             boolean pinned = false;
+            String category = Entry.CAT_PICK;
             if (f.length > 4) {
                 for (String kv : f[4].split(",")) {
                     int eq = kv.indexOf('=');
@@ -103,12 +109,14 @@ final class Library {
                         }
                     } else if ("_pin".equals(k)) {
                         pinned = "1".equals(v) || "true".equalsIgnoreCase(v);
+                    } else if ("_cat".equals(k)) {
+                        if (!v.isEmpty()) category = v.toLowerCase(Locale.ROOT);
                     } else if (!k.startsWith("_")) {
                         extras.put(k, v);
                     }
                 }
             }
-            out.add(new Entry(image, title.isEmpty() ? image : title, pkg, uri, extras, hideAfterMs, pinned));
+            out.add(new Entry(image, title.isEmpty() ? image : title, pkg, uri, extras, hideAfterMs, pinned, category));
         }
         return out;
     }
@@ -196,60 +204,96 @@ final class Library {
         }
     }
 
-    /**
-     * Picks up to {@code maxVisible} entries for the Hero banner: pinned items ({@code _pin=1},
-     * such as new episodes or active 2-week binges) always come first in order, and remaining slots
-     * are shuffled from the unpinned pool — preferring items not shown in {@code previous} so each
-     * 30-minute rotation brings fresh picks to the front.
-     */
-    static List<Entry> selectSubset(List<Entry> all, List<Entry> previous, int maxVisible, Random rng) {
-        if (all == null || all.isEmpty() || maxVisible <= 0) return new ArrayList<>();
-        List<Entry> pinned = new ArrayList<>();
-        List<Entry> unpinned = new ArrayList<>();
-        for (Entry e : all) {
-            if (e.pinned) pinned.add(e);
-            else unpinned.add(e);
-        }
-        List<Entry> out = new ArrayList<>(Math.min(all.size(), maxVisible));
-        for (Entry e : pinned) {
-            if (out.size() >= maxVisible) break;
-            out.add(e);
-        }
-        int need = maxVisible - out.size();
-        if (need <= 0 || unpinned.isEmpty()) return out;
-
-        Set<String> prevKeys = new HashSet<>();
-        if (previous != null) {
-            for (Entry e : previous) {
-                if (!e.pinned) prevKeys.add(e.key());
-            }
-        }
+    /** Shuffles a category bucket with unseen entries first so 30-min rotations bring fresh picks. */
+    private static List<Entry> orderBucket(List<Entry> items, Set<String> prevKeys, String prevLead, Random rng) {
         List<Entry> fresh = new ArrayList<>();
         List<Entry> recent = new ArrayList<>();
-        for (Entry e : unpinned) {
+        for (Entry e : items) {
             if (prevKeys.contains(e.key())) recent.add(e);
             else fresh.add(e);
         }
         Collections.shuffle(fresh, rng);
         Collections.shuffle(recent, rng);
-        if (fresh.isEmpty() && recent.size() >= 2 && previous != null && !previous.isEmpty()) {
-            // Pool fits in one window; avoid repeating the exact same lead unpinned pick
-            String prevLead = null;
+        if (fresh.isEmpty() && recent.size() >= 2 && prevLead != null && prevLead.equals(recent.get(0).key())) {
+            Collections.rotate(recent, 1);
+        }
+        List<Entry> combined = new ArrayList<>(fresh.size() + recent.size());
+        combined.addAll(fresh);
+        combined.addAll(recent);
+        return combined;
+    }
+
+    /**
+     * Picks a balanced subset of up to {@code maxVisible} entries for the Hero banner:
+     * 1) Pinned items ({@code _pin=1}: new episodes, NOW STREAMING watchlist drops, active 2-week binges) first.
+     * 2) Guaranteed variety slots from remaining space: up to 2 recent (<=6mo) releases, up to 2 comfort shows,
+     *    and the rest filled with regular picks (preferring items not in {@code previous} every 30 min),
+     *    topping up any unused slots from leftovers.
+     */
+    static List<Entry> selectSubset(List<Entry> all, List<Entry> previous, int maxVisible, Random rng) {
+        if (all == null || all.isEmpty() || maxVisible <= 0) return new ArrayList<>();
+        List<Entry> pinned = new ArrayList<>();
+        List<Entry> recentCat = new ArrayList<>();
+        List<Entry> pickCat = new ArrayList<>();
+        List<Entry> comfortCat = new ArrayList<>();
+        for (Entry e : all) {
+            if (e.pinned) pinned.add(e);
+            else if (Entry.CAT_RECENT.equals(e.category)) recentCat.add(e);
+            else if (Entry.CAT_COMFORT.equals(e.category)) comfortCat.add(e);
+            else pickCat.add(e);
+        }
+
+        List<Entry> out = new ArrayList<>(Math.min(all.size(), maxVisible));
+        for (Entry e : pinned) {
+            if (out.size() >= maxVisible) break;
+            out.add(e);
+        }
+        int room = maxVisible - out.size();
+        if (room <= 0) return out;
+
+        Set<String> prevKeys = new HashSet<>();
+        String prevLead = null;
+        if (previous != null) {
             for (Entry e : previous) {
-                if (!e.pinned) { prevLead = e.key(); break; }
+                if (!e.pinned) {
+                    prevKeys.add(e.key());
+                    if (prevLead == null) prevLead = e.key();
+                }
             }
-            if (prevLead != null && prevLead.equals(recent.get(0).key())) {
-                Collections.rotate(recent, 1);
-            }
         }
-        for (Entry e : fresh) {
-            if (out.size() >= maxVisible) break;
-            out.add(e);
+
+        List<Entry> ordRecent = orderBucket(recentCat, prevKeys, prevLead, rng);
+        List<Entry> ordPick = orderBucket(pickCat, prevKeys, prevLead, rng);
+        List<Entry> ordComfort = orderBucket(comfortCat, prevKeys, prevLead, rng);
+
+        // Guaranteed slots: up to 2 recent releases, up to 2 comfort shows, rest regular picks
+        int wantRecent = Math.min(2, ordRecent.size());
+        int wantComfort = Math.min(2, ordComfort.size());
+        // If room is tight, ensure regular picks still get slots before comfort
+        if (wantRecent + wantComfort > room) {
+            wantComfort = Math.max(0, room - wantRecent);
         }
-        for (Entry e : recent) {
-            if (out.size() >= maxVisible) break;
-            out.add(e);
+        int wantPick = Math.min(ordPick.size(), Math.max(0, room - wantRecent - wantComfort));
+
+        List<Entry> middle = new ArrayList<>(room);
+        List<Entry> tailComfort = new ArrayList<>(wantComfort);
+        for (int i = 0; i < wantRecent; i++) middle.add(ordRecent.get(i));
+        for (int i = 0; i < wantPick; i++) middle.add(ordPick.get(i));
+        for (int i = 0; i < wantComfort; i++) tailComfort.add(ordComfort.get(i));
+
+        // Top up any remaining unused slots from leftover picks -> recent -> comfort
+        int rem = room - middle.size() - tailComfort.size();
+        for (int i = wantPick; i < ordPick.size() && rem > 0; i++, rem--) middle.add(ordPick.get(i));
+        for (int i = wantRecent; i < ordRecent.size() && rem > 0; i++, rem--) middle.add(ordRecent.get(i));
+        for (int i = wantComfort; i < ordComfort.size() && rem > 0; i++, rem--) tailComfort.add(ordComfort.get(i));
+
+        // Shuffle non-comfort picks together so recent & regular movies intermingle naturally; comfort sits neatly at tail
+        Collections.shuffle(middle, rng);
+        if (middle.size() >= 2 && prevLead != null && prevLead.equals(middle.get(0).key())) {
+            Collections.rotate(middle, 1);
         }
+        out.addAll(middle);
+        out.addAll(tailComfort);
         return out;
     }
 
