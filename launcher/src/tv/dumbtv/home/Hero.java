@@ -43,6 +43,7 @@ final class Hero extends FrameLayout {
     static final long SHUFFLE_MS = 30L * 60_000L;
     static final int MAX_VISIBLE = 8;
     static final int COLLAPSED_DP = 44, EXPANDED_DP = 202;
+    static final int CLASSICS_GOLD = 0xFFE8C27A;
     private static final float ZOOM = 1.08f;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -55,6 +56,7 @@ final class Hero extends FrameLayout {
     private final TextView pillTag, pillTitle, pillApp;
     private final LinearLayout pillDots;
     private final GradientDrawable pillBg = new GradientDrawable();
+    private final GradientDrawable tagBg = new GradientDrawable();
     private final ImageView[] images = new ImageView[2];
     private final ObjectAnimator[] zooms = new ObjectAnimator[2];
     private final TextView title, sub;
@@ -64,7 +66,8 @@ final class Hero extends FrameLayout {
     private List<Library.Entry> allEntries = new ArrayList<>();
     private List<Library.Entry> entries = new ArrayList<>();
     private String entriesKey = "";
-    private int index, top = -1, generation;
+    private int index, top = -1, generation, baseAccent = 0xFFFFFFFF;
+    private boolean classicsStyle;
     private long lastShuffledAt;
     private final Random rng = new Random();
     private boolean running;
@@ -161,10 +164,14 @@ final class Hero extends FrameLayout {
         pillLayer.setOrientation(LinearLayout.HORIZONTAL);
         pillLayer.setGravity(Gravity.CENTER_VERTICAL);
         pillLayer.setPadding(dp(20), 0, dp(20), 0);
-        pillTag = Ui.text(c, 11, Ui.CHIP_TEXT, Ui.MEDIUM);
-        pillTag.setText(c.getString(R.string.hero_picks));
-        pillTag.setLetterSpacing(0.16f);
-        pillTag.setShadowLayer(dp(4), 0, dp(1), 0xBB000000);
+        pillTag = Ui.text(c, 10, Ui.TEXT, Ui.MEDIUM);
+        pillTag.setText("\u2726 " + c.getString(R.string.hero_picks));
+        pillTag.setLetterSpacing(0.14f);
+        pillTag.setPadding(dp(10), dp(4), dp(10), dp(4));
+        tagBg.setColor(0x26FFFFFF);
+        tagBg.setCornerRadius(dp(9));
+        pillTag.setBackground(tagBg);
+        pillTag.setShadowLayer(dp(3), 0, dp(1), 0x88000000);
         LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(WRAP, WRAP);
         tagLp.rightMargin = dp(14);
         pillLayer.addView(pillTag, tagLp);
@@ -203,15 +210,48 @@ final class Hero extends FrameLayout {
     }
 
     void setAccent(int accent) {
-        ring.setStroke(dp(3), accent);
+        this.baseAccent = accent;
+        ring.setStroke(dp(3), classicsStyle ? CLASSICS_GOLD : accent);
         refreshDots();
         expandedLayer.invalidate();
         invalidate();
     }
 
-    /** Updates the collapsed pill's left mode tag (e.g. "PICKS" vs "CLASSICS"). */
-    void setModeLabel(String label) {
-        if (label != null && !label.isEmpty()) pillTag.setText(label);
+    /** Updates the collapsed pill's mode badge, palette (cool white vs antique gold), and flip animation. */
+    void setMode(String label, boolean classics, boolean animate) {
+        this.classicsStyle = classics;
+        String glyph = classics ? "\u2605 " : "\u2726 ";
+        if (label != null && !label.isEmpty()) pillTag.setText(glyph + label);
+        if (classics) {
+            pillBg.setColor(0x22E8C27A);
+            pillBg.setStroke(dp(1), 0x66E8C27A);
+            tagBg.setColor(0x42E8C27A);
+            tagBg.setStroke(dp(1), 0x80E8C27A);
+            pillTag.setTextColor(0xFFFFE5AD);
+            pillApp.setTextColor(0xDDE8C27A);
+        } else {
+            pillBg.setColor(Ui.CHIP_IDLE);
+            pillBg.setStroke(0, 0);
+            tagBg.setColor(0x26FFFFFF);
+            tagBg.setStroke(0, 0);
+            pillTag.setTextColor(Ui.TEXT);
+            pillApp.setTextColor(Ui.CHIP_TEXT);
+        }
+        ring.setStroke(dp(3), classics ? CLASSICS_GOLD : baseAccent);
+        refreshDots();
+        if (animate && getVisibility() == VISIBLE && !hasFocus()) {
+            pillLayer.animate().cancel();
+            pillLayer.setAlpha(0f);
+            pillLayer.setTranslationY(dp(9));
+            pillLayer.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(240)
+                    .setInterpolator(EASE_OUT)
+                    .start();
+        }
+        expandedLayer.invalidate();
+        invalidate();
     }
 
     /** Swaps in a new list; nothing reloads when the titles and pictures are the same. */
@@ -486,13 +526,16 @@ final class Hero extends FrameLayout {
     }
 
     private void refreshDots() {
+        int activeDot = classicsStyle ? CLASSICS_GOLD : 0xFFFFFFFF;
+        int idleDot = classicsStyle ? 0x55E8C27A : 0x55FFFFFF;
+        int idlePillDot = classicsStyle ? 0x4CE8C27A : 0x44FFFFFF;
         for (int i = 0; i < dots.getChildCount(); i++) {
             boolean on = i == index;
-            dots.getChildAt(i).setBackground(Ui.round(on ? 0xFFFFFFFF : 0x55FFFFFF, dp(4)));
+            dots.getChildAt(i).setBackground(Ui.round(on ? activeDot : idleDot, dp(4)));
         }
         for (int i = 0; i < pillDots.getChildCount(); i++) {
             boolean on = i == index;
-            pillDots.getChildAt(i).setBackground(Ui.round(on ? 0xFFFFFFFF : 0x44FFFFFF, dp(3)));
+            pillDots.getChildAt(i).setBackground(Ui.round(on ? activeDot : idlePillDot, dp(3)));
         }
     }
 

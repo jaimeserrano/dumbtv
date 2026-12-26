@@ -99,6 +99,7 @@ public final class Home extends Activity {
     private Backdrop backdrop;
     private View shade;
     private View tint;
+    private View warmWash;
     private LinearLayout head;
     private TextView clock, date;
     private View glanceDivider;
@@ -657,6 +658,11 @@ public final class Home extends Activity {
         root.addView(shade, new FrameLayout.LayoutParams(MATCH, MATCH));
         tint = new View(this);
         root.addView(tint, new FrameLayout.LayoutParams(MATCH, MATCH));
+        // Subtle warm candlelight wash faded in over the painting when Classics mode is active.
+        warmWash = new View(this);
+        warmWash.setBackgroundColor(0x16FFB84D);
+        warmWash.setAlpha(0f);
+        root.addView(warmWash, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         ScrollView scroll = new ScrollView(this) {
             /** Scrolls in whole rows: the focused row shows complete, and a row starts at the top edge. */
@@ -1067,8 +1073,30 @@ public final class Home extends Activity {
         if (!cfg.hasClassics()) return;
         boolean nextClassics = !classicsMode();
         cfg.set(Config.HERO_MODE, nextClassics ? "classics" : "picks");
+        loadLibrary(true);
+    }
+
+    private void applyHeroTheme(boolean classics, boolean animate) {
         styleClassicsChip();
-        loadLibrary();
+        hero.setMode(getString(classics ? R.string.hero_classics : R.string.hero_picks), classics, animate);
+        setTilesClassicsGold(classics);
+        if (warmWash != null) {
+            warmWash.animate().cancel();
+            if (animate) warmWash.animate().alpha(classics ? 1f : 0f).setDuration(300).start();
+            else warmWash.setAlpha(classics ? 1f : 0f);
+        }
+    }
+
+    private void setTilesClassicsGold(boolean on) {
+        for (Row row : new Row[] {apps, allApps}) {
+            if (row == null) continue;
+            for (ViewGroup vg : new ViewGroup[] {row.strip, row.grid}) {
+                for (int i = 0; i < vg.getChildCount(); i++) {
+                    View v = vg.getChildAt(i);
+                    if (v instanceof Tile) ((Tile) v).setClassicsGold(on);
+                }
+            }
+        }
     }
 
     private void styleClassicsChip() {
@@ -1077,13 +1105,13 @@ public final class Home extends Activity {
         classicsChip.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
         boolean on = classicsMode();
-        int accent = cfg.accent();
+        int accent = on ? Hero.CLASSICS_GOLD : cfg.accent();
         boolean icons = iconChips();
         int shape = on ? R.drawable.chip_picks : R.drawable.chip_classics;
         int mark = on ? R.drawable.chip_picks_mark : R.drawable.chip_classics_mark;
         classicsChip.setTag(new int[] {shape, mark});
         classicsChip.setContentDescription(getString(on ? R.string.picks : R.string.classics));
-        Ui.focusStyle(classicsChip, accent, Ui.CHIP_IDLE, dp(icons ? 21 : 18));
+        Ui.focusStyle(classicsChip, accent, on ? 0x26E8C27A : Ui.CHIP_IDLE, dp(icons ? 21 : 18));
         classicsChip.setCompoundDrawablesRelative(icons ? Ui.chipIcon(getDrawable(shape), getDrawable(mark),
                 accent, dp(22)) : null, null, null, null);
         chipLook(classicsChip, classicsChip.isFocused());
@@ -1091,12 +1119,15 @@ public final class Home extends Activity {
 
     /** Reads the library folder off the UI thread; the banner hides while it has no titles. */
     private void loadLibrary() {
+        loadLibrary(false);
+    }
+
+    private void loadLibrary(boolean animateTheme) {
         int generation = ++libraryGeneration;
         boolean on = "on".equals(cfg.get(Config.LIBRARY));
         boolean classics = on && classicsMode();
         String deck = classics ? Config.LIBRARY_CLASSICS_FILE : Config.LIBRARY_FILE;
-        styleClassicsChip();
-        hero.setModeLabel(getString(classics ? R.string.hero_classics : R.string.hero_picks));
+        applyHeroTheme(classics, animateTheme);
         io.execute(() -> {
             List<Library.Entry> list = on ? Library.load(this, cfg, deck) : new ArrayList<>();
             if (list.isEmpty() && classics && on) {
@@ -1199,8 +1230,10 @@ public final class Home extends Activity {
         String labels = cfg.get(Config.LABELS);
         int accent = cfg.accent();
         int index = 0, restore = -1;
+        boolean goldTiles = Catalog.isApp(row.kind) && classicsMode();
         for (Item it : shown) {
             Tile t = new Tile(this, it, row.kind, Catalog.label(cfg, it), w, h, labels, accent);
+            if (goldTiles) t.setClassicsGold(true);
             t.setOnClickListener(v -> open((Tile) v));
             t.setOnFocusChangeListener((v, has) -> {
                 if (has) {

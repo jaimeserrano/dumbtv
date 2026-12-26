@@ -2,9 +2,12 @@ package tv.dumbtv.home;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
@@ -16,6 +19,9 @@ import android.view.View;
 /** A card drawn in one pass: banner, or icon, or an input name; focus ring on top. */
 final class Tile extends View {
     private static final float FOCUS_SCALE = 1.08f;
+    private static final int CLASSICS_GOLD = 0xFFE8C27A;
+    /** Tints luminous ivory app logos into warm antique museum gold while keeping drop shadows black. */
+    private static final ColorFilter GOLD_LOGO = new PorterDuffColorFilter(0xFFF2CE82, PorterDuff.Mode.MULTIPLY);
 
     final Item item;
     final String kind;
@@ -35,6 +41,7 @@ final class Tile extends View {
     private final boolean chip;
     private final int accent;
     private boolean moving;
+    private boolean classicsGold;
     private final AfterglowTile afterglow;
 
     Tile(Context c, Item item, String kind, CharSequence title, int cardW, int cardH,
@@ -82,6 +89,14 @@ final class Tile extends View {
         invalidate();
     }
 
+    /** Switches app logos & focus ring between crisp gallery white (Picks) and antique gold (Classics). */
+    void setClassicsGold(boolean on) {
+        if (classicsGold == on) return;
+        classicsGold = on;
+        ring.setColor(on ? CLASSICS_GOLD : accent);
+        invalidate();
+    }
+
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         setMeasuredDimension(cardW, cardH + labelH);
@@ -124,13 +139,17 @@ final class Tile extends View {
         if (afterglow != null) {
             afterglow.draw(canvas, icon, cardW, cardH);
         } else if (banner != null) {
+            banner.setColorFilter(classicsGold ? GOLD_LOGO : null);
             banner.setBounds(0, 0, cardW, cardH);
             banner.draw(canvas);
+            if (classicsGold) banner.setColorFilter(null);
         } else if (icon != null) {
             int size = cardH * 54 / 100;
             int left = (cardW - size) / 2, top = (cardH - size) / 2;
+            icon.setColorFilter(classicsGold ? GOLD_LOGO : null);
             icon.setBounds(left, top, left + size, top + size);
             icon.draw(canvas);
+            if (classicsGold) icon.setColorFilter(null);
         } else if (!Catalog.isApp(kind)) {
             drawLine(canvas, inner, cardW / 2f, cardH / 2f - (inner.ascent() + inner.descent()) / 2);
         }
