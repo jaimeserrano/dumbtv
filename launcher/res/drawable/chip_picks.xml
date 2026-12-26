@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picks chip: a minimalist 4-point discovery sparkle. The secondary sparkle is chip_picks_mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M11,3.5L12.7,8.8L18,10.5L12.7,12.2L11,17.5L9.3,12.2L4,10.5L9.3,8.8Z" />
+</vector>

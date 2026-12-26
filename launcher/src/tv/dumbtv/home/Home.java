@@ -1079,10 +1079,12 @@ public final class Home extends Activity {
         boolean on = classicsMode();
         int accent = cfg.accent();
         boolean icons = iconChips();
-        int idle = on ? 0x38FFFFFF : Ui.CHIP_IDLE;
-        Ui.focusStyle(classicsChip, accent, idle, dp(icons ? 21 : 18));
-        int[] art = (int[]) classicsChip.getTag();
-        classicsChip.setCompoundDrawablesRelative(icons ? Ui.chipIcon(getDrawable(art[0]), getDrawable(art[1]),
+        int shape = on ? R.drawable.chip_picks : R.drawable.chip_classics;
+        int mark = on ? R.drawable.chip_picks_mark : R.drawable.chip_classics_mark;
+        classicsChip.setTag(new int[] {shape, mark});
+        classicsChip.setContentDescription(getString(on ? R.string.picks : R.string.classics));
+        Ui.focusStyle(classicsChip, accent, Ui.CHIP_IDLE, dp(icons ? 21 : 18));
+        classicsChip.setCompoundDrawablesRelative(icons ? Ui.chipIcon(getDrawable(shape), getDrawable(mark),
                 accent, dp(22)) : null, null, null, null);
         chipLook(classicsChip, classicsChip.isFocused());
     }
