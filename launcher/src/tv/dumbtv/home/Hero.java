@@ -38,7 +38,7 @@ import java.util.concurrent.RejectedExecutionException;
  */
 final class Hero extends FrameLayout {
     static final long INTERVAL_MS = 8000, AFTER_KEY_MS = 15000, FADE_MS = 900;
-    static final int COLLAPSED_DP = 44, EXPANDED_DP = 220;
+    static final int COLLAPSED_DP = 44, EXPANDED_DP = 202;
     private static final float ZOOM = 1.08f;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
