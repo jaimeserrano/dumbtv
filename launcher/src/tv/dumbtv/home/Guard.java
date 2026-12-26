@@ -69,6 +69,8 @@ public final class Guard extends AccessibilityService {
     private static final long SHOWN_DELAY_MS = Build.VERSION.SDK_INT >= 34 ? 300 : 0;
     /** Ours normally resumes before the screen-on broadcast; this only waits for a late resume. */
     private static final long UNSEEN_WAKE_MS = 1000;
+    /** After sleeping this long, Fire OS may have killed the last app to Amazon's silent home. */
+    private static final long LONG_SLEEP_MS = 15L * 60_000L;
     private static final int TRACE_SIZE = 40;
 
     private static volatile boolean paused;
@@ -99,16 +101,31 @@ public final class Guard extends AccessibilityService {
     private boolean onAmazonHome;
     /** The last window seen was our home screen; false until one is seen. */
     private boolean lastSawHome;
-    private final BroadcastReceiver screenOn = new BroadcastReceiver() {
+    private boolean longSleepWake;
+    private long sleptAt;
+    private final BroadcastReceiver screenEvents = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            wokeAt = SystemClock.elapsedRealtime();
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                sleptAt = SystemClock.elapsedRealtime();
+                longSleepWake = false;
+                handler.removeCallbacks(unseenWake);
+                return;
+            }
+            long now = SystemClock.elapsedRealtime();
+            long sleptMs = sleptAt > 0 ? now - sleptAt : 0;
+            sleptAt = 0;
+            boolean longSleep = sleptMs >= LONG_SLEEP_MS;
+            wokeAt = now;
             handler.removeCallbacks(unseenWake);
             Home.stayHome = false;
-            log("screen on");
+            log(longSleep ? "screen on after long sleep (" + (sleptMs / 60_000L) + "m)" : "screen on");
             if (Home.inFront) Home.woke();
             else if (!paused && onAmazonHome) launchWhenCovered();
-            else if (!paused && lastSawHome) handler.postDelayed(unseenWake, UNSEEN_WAKE_MS);
+            else if (!paused && (lastSawHome || longSleep)) {
+                longSleepWake = longSleep;
+                handler.postDelayed(unseenWake, UNSEEN_WAKE_MS);
+            }
         }
     };
 
@@ -183,7 +200,9 @@ public final class Guard extends AccessibilityService {
         lp.windowAnimations = 0;
         ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(view, lp);
         cover = view;
-        registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        IntentFilter screenFilter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(screenEvents, screenFilter);
         Filter.watch(this);
     }
 
@@ -194,7 +213,7 @@ public final class Guard extends AccessibilityService {
         handler.removeCallbacks(uncover);
         handler.removeCallbacks(launch);
         try {
-            unregisterReceiver(screenOn);
+            unregisterReceiver(screenEvents);
         } catch (IllegalArgumentException ignored) {
         }
         if (cover != null) ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(cover);
@@ -250,16 +269,19 @@ public final class Guard extends AccessibilityService {
         if (delay >= 0) handler.postAtTime(retry, now + delay);
     }
 
-    /** Ours lost the front to a window Guard never saw (#251); bring it back if still not up. */
+    /** Ours lost the front to a window Guard never saw (#251) or Fire OS killed an app overnight. */
     private void unseenWake() {
-        if (running != this || paused || !lastSawHome || onAmazonHome || Home.inFront) return;
+        boolean fromLongSleep = longSleepWake;
+        longSleepWake = false;
+        if (running != this || paused || (!lastSawHome && !fromLongSleep) || onAmazonHome || Home.inFront) return;
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null && !pm.isInteractive()) return;
-        log("woke behind a window never seen");
+        log(fromLongSleep ? "woke after long sleep without home" : "woke behind a window never seen");
         launchWhenCovered();
     }
 
     private void cancelRetry() {
+        longSleepWake = false;
         handler.removeCallbacks(retry);
         handler.removeCallbacks(unseenWake);
         homeRetry.cancel();
