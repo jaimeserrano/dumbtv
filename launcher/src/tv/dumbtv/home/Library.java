@@ -42,26 +42,29 @@ final class Library {
         final String image, title, pkg, uri;
         final Map<String, String> extras;
         final long hideAfterMs;
+        final boolean pinned;
         File file;
         CharSequence appLabel;
 
         Entry(String image, String title, String pkg, String uri, Map<String, String> extras) {
-            this(image, title, pkg, uri, extras, HIDE_AFTER_MS);
+            this(image, title, pkg, uri, extras, HIDE_AFTER_MS, false);
         }
 
-        Entry(String image, String title, String pkg, String uri, Map<String, String> extras, long hideAfterMs) {
+        Entry(String image, String title, String pkg, String uri, Map<String, String> extras,
+                long hideAfterMs, boolean pinned) {
             this.image = image;
             this.title = title;
             this.pkg = pkg;
             this.uri = uri;
             this.extras = extras;
             this.hideAfterMs = hideAfterMs > 0 ? hideAfterMs : HIDE_AFTER_MS;
+            this.pinned = pinned;
         }
 
         /** Same title, same picture on disk: nothing to reload. */
         String key() {
             return image + "|" + title + "|" + pkg + "|" + uri + "|" + extras + "|" + hideAfterMs
-                    + (file == null ? "" : "|" + file.lastModified());
+                    + "|" + pinned + (file == null ? "" : "|" + file.lastModified());
         }
     }
 
@@ -80,6 +83,7 @@ final class Library {
             String uri = f.length > 3 ? f[3].trim() : "";
             Map<String, String> extras = new LinkedHashMap<>();
             long hideAfterMs = HIDE_AFTER_MS;
+            boolean pinned = false;
             if (f.length > 4) {
                 for (String kv : f[4].split(",")) {
                     int eq = kv.indexOf('=');
@@ -93,12 +97,14 @@ final class Library {
                         } catch (NumberFormatException ignored) {
                             // keep default 7 days
                         }
+                    } else if ("_pin".equals(k)) {
+                        pinned = "1".equals(v) || "true".equalsIgnoreCase(v);
                     } else if (!k.startsWith("_")) {
                         extras.put(k, v);
                     }
                 }
             }
-            out.add(new Entry(image, title.isEmpty() ? image : title, pkg, uri, extras, hideAfterMs));
+            out.add(new Entry(image, title.isEmpty() ? image : title, pkg, uri, extras, hideAfterMs, pinned));
         }
         return out;
     }
