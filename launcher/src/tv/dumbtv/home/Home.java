@@ -854,7 +854,7 @@ public final class Home extends Activity {
         hero.setOnFocusChangeListener((v, has) -> {
             if (has) focusBackground(null);
         });
-        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(MATCH, dp(220));
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(MATCH, dp(Hero.COLLAPSED_DP));
         heroLp.leftMargin = dp(56);
         heroLp.rightMargin = dp(56);
         heroLp.topMargin = dp(2);
@@ -1081,8 +1081,11 @@ public final class Home extends Activity {
         badge.setShadowLayer(dp(4), 0, 0, 0xAA000000);
         badge.setMinWidth(dp(44));
         TextView body = Ui.text(this, sp, color, Ui.MEDIUM);
-        body.setSingleLine();
-        body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        body.setSingleLine(true);
+        body.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+        body.setMarqueeRepeatLimit(-1);
+        body.setHorizontallyScrolling(true);
+        body.setSelected(true);
         body.setShadowLayer(dp(5), 0, 0, 0xAA000000);
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(WRAP, WRAP);
         bLp.rightMargin = dp(10);

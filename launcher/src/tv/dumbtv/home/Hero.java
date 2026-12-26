@@ -4,6 +4,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -11,6 +12,7 @@ import android.graphics.Outline;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -36,12 +38,18 @@ import java.util.concurrent.RejectedExecutionException;
  */
 final class Hero extends FrameLayout {
     static final long INTERVAL_MS = 8000, AFTER_KEY_MS = 15000, FADE_MS = 900;
+    static final int COLLAPSED_DP = 44, EXPANDED_DP = 220;
     private static final float ZOOM = 1.08f;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final Handler ui;
     private final ExecutorService io;
+    private final FrameLayout expandedLayer;
+    private final LinearLayout pillLayer;
+    private final TextView pillTitle, pillApp;
+    private final LinearLayout pillDots;
+    private final GradientDrawable pillBg = new GradientDrawable();
     private final ImageView[] images = new ImageView[2];
     private final ObjectAnimator[] zooms = new ObjectAnimator[2];
     private final TextView title, sub;
@@ -53,6 +61,7 @@ final class Hero extends FrameLayout {
     private int index, top = -1, generation;
     private boolean running;
     private ObjectAnimator fade;
+    private ValueAnimator heightAnim;
 
     private final Runnable advance = new Runnable() {
         @Override
@@ -69,8 +78,11 @@ final class Hero extends FrameLayout {
         this.io = io;
         setFocusable(true);
         setClickable(true);
-        setBackgroundColor(Ui.SURFACE);
         final float radius = dp(14);
+        pillBg.setColor(0xA810121A);
+        pillBg.setCornerRadius(radius);
+        pillBg.setStroke(dp(1), 0x38FFFFFF);
+        setBackground(pillBg);
         setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline o) {
@@ -79,22 +91,28 @@ final class Hero extends FrameLayout {
         });
         setClipToOutline(true);
 
+        expandedLayer = new FrameLayout(c);
+        expandedLayer.setBackgroundColor(Ui.SURFACE);
+        expandedLayer.setAlpha(0f);
+        expandedLayer.setVisibility(INVISIBLE);
+        addView(expandedLayer, new LayoutParams(MATCH, MATCH));
+
         for (int i = 0; i < 2; i++) {
             ImageView v = new ImageView(c);
             v.setScaleType(ImageView.ScaleType.CENTER_CROP);
             v.setAlpha(0f);
             images[i] = v;
-            addView(v, new LayoutParams(MATCH, MATCH));
+            expandedLayer.addView(v, new LayoutParams(MATCH, MATCH));
         }
 
         View side = new View(c);
         side.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[] {0xD0000000, 0x60000000, 0x00000000}));
-        addView(side, new LayoutParams(MATCH, MATCH));
+        expandedLayer.addView(side, new LayoutParams(MATCH, MATCH));
         View bottom = new View(c);
         bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[] {0xB0000000, 0x00000000}));
-        addView(bottom, new LayoutParams(MATCH, MATCH));
+        expandedLayer.addView(bottom, new LayoutParams(MATCH, MATCH));
 
         caption = new LinearLayout(c);
         caption.setOrientation(LinearLayout.VERTICAL);
@@ -109,13 +127,42 @@ final class Hero extends FrameLayout {
         LayoutParams capLp = new LayoutParams(dp(520), WRAP, Gravity.BOTTOM | Gravity.START);
         capLp.leftMargin = dp(28);
         capLp.bottomMargin = dp(22);
-        addView(caption, capLp);
+        expandedLayer.addView(caption, capLp);
 
         dots = new LinearLayout(c);
         LayoutParams dotLp = new LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.END);
         dotLp.rightMargin = dp(24);
         dotLp.bottomMargin = dp(26);
-        addView(dots, dotLp);
+        expandedLayer.addView(dots, dotLp);
+
+        // Collapsed sleek frosted pill shown while browsing the Apps dock, leaving the painting open.
+        pillLayer = new LinearLayout(c);
+        pillLayer.setOrientation(LinearLayout.HORIZONTAL);
+        pillLayer.setGravity(Gravity.CENTER_VERTICAL);
+        pillLayer.setPadding(dp(20), 0, dp(20), 0);
+        TextView tag = Ui.text(c, 11, 0x99FFFFFF, Ui.MEDIUM);
+        tag.setText("PICKS");
+        tag.setLetterSpacing(0.16f);
+        LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        tagLp.rightMargin = dp(14);
+        pillLayer.addView(tag, tagLp);
+
+        pillTitle = Ui.text(c, 15, Ui.TEXT, Ui.MEDIUM);
+        pillTitle.setSingleLine();
+        pillTitle.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ptLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        ptLp.rightMargin = dp(10);
+        pillLayer.addView(pillTitle, ptLp);
+
+        pillApp = Ui.text(c, 12, 0xAAFFFFFF, Ui.MEDIUM);
+        pillApp.setSingleLine();
+        pillApp.setLetterSpacing(0.08f);
+        pillLayer.addView(pillApp, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        pillDots = new LinearLayout(c);
+        pillDots.setGravity(Gravity.CENTER_VERTICAL);
+        pillLayer.addView(pillDots, new LinearLayout.LayoutParams(WRAP, WRAP));
+        addView(pillLayer, new LayoutParams(MATCH, MATCH));
 
         ring.setColor(0x00000000);
         ring.setCornerRadius(radius);
@@ -195,7 +242,36 @@ final class Hero extends FrameLayout {
         super.onFocusChanged(has, direction, previous);
         setForeground(has ? ring : null);
         animate().scaleX(has ? 1.015f : 1f).scaleY(has ? 1.015f : 1f).setDuration(140).start();
+        setExpanded(has);
         updateCaption();
+    }
+
+    private void setExpanded(boolean expand) {
+        int targetH = dp(expand ? EXPANDED_DP : COLLAPSED_DP);
+        ViewGroup.LayoutParams lp = getLayoutParams();
+        if (lp != null) {
+            if (heightAnim != null) heightAnim.cancel();
+            int startH = getHeight() > 0 ? getHeight() : lp.height;
+            if (startH != targetH) {
+                heightAnim = ValueAnimator.ofInt(startH, targetH);
+                heightAnim.setDuration(220);
+                heightAnim.setInterpolator(new DecelerateInterpolator());
+                heightAnim.addUpdateListener(a -> {
+                    lp.height = (Integer) a.getAnimatedValue();
+                    setLayoutParams(lp);
+                });
+                heightAnim.start();
+            }
+        }
+        if (expand) {
+            expandedLayer.setVisibility(VISIBLE);
+            expandedLayer.animate().alpha(1f).setDuration(200).withEndAction(null).start();
+            pillLayer.animate().alpha(0f).setDuration(140).withEndAction(() -> pillLayer.setVisibility(INVISIBLE)).start();
+        } else {
+            pillLayer.setVisibility(VISIBLE);
+            pillLayer.animate().alpha(1f).setDuration(200).withEndAction(null).start();
+            expandedLayer.animate().alpha(0f).setDuration(160).withEndAction(() -> expandedLayer.setVisibility(INVISIBLE)).start();
+        }
     }
 
     private void show(int i, boolean animate) {
@@ -226,11 +302,11 @@ final class Hero extends FrameLayout {
         final ImageView out = top < 0 ? null : images[top];
         in.setImageBitmap(b);
         // The incoming picture is drawn over the outgoing one while it fades in.
-        removeView(in);
-        addView(in, 1, new LayoutParams(MATCH, MATCH));
-        if (out != null && indexOfChild(out) != 0) {
-            removeView(out);
-            addView(out, 0, new LayoutParams(MATCH, MATCH));
+        expandedLayer.removeView(in);
+        expandedLayer.addView(in, 1, new LayoutParams(MATCH, MATCH));
+        if (out != null && expandedLayer.indexOfChild(out) != 0) {
+            expandedLayer.removeView(out);
+            expandedLayer.addView(out, 0, new LayoutParams(MATCH, MATCH));
         }
         top = next;
         if (fade != null) fade.cancel();
@@ -297,19 +373,28 @@ final class Hero extends FrameLayout {
         Library.Entry e = entries.get(index);
         title.setText(e.title);
         String app = e.appLabel == null ? e.pkg : e.appLabel.toString();
-        sub.setText(app.toUpperCase(java.util.Locale.ROOT));
+        String appUpper = app.toUpperCase(java.util.Locale.ROOT);
+        sub.setText(appUpper);
+        pillTitle.setText(e.title);
+        pillApp.setText("·  " + appUpper);
         caption.setAlpha(0f);
         caption.animate().alpha(1f).setDuration(350).start();
     }
 
     private void rebuildDots() {
         dots.removeAllViews();
+        pillDots.removeAllViews();
         if (entries.size() < 2) return;
         for (int i = 0; i < entries.size(); i++) {
             View d = new View(getContext());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(7), dp(7));
             lp.leftMargin = dp(7);
             dots.addView(d, lp);
+
+            View pd = new View(getContext());
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(5), dp(5));
+            plp.leftMargin = dp(5);
+            pillDots.addView(pd, plp);
         }
         refreshDots();
     }
@@ -318,6 +403,10 @@ final class Hero extends FrameLayout {
         for (int i = 0; i < dots.getChildCount(); i++) {
             boolean on = i == index;
             dots.getChildAt(i).setBackground(Ui.round(on ? 0xFFFFFFFF : 0x55FFFFFF, dp(4)));
+        }
+        for (int i = 0; i < pillDots.getChildCount(); i++) {
+            boolean on = i == index;
+            pillDots.getChildAt(i).setBackground(Ui.round(on ? 0xFFFFFFFF : 0x44FFFFFF, dp(3)));
         }
     }
 
