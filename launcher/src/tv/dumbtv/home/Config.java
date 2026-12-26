@@ -176,7 +176,9 @@ final class Config {
     /** Folder and lists of {@link Library}, next to home.conf like the wallpapers. */
     static final String LIBRARY_DIR = "library", LIBRARY_FILE = "library.conf",
             LIBRARY_CLASSICS_FILE = "library-classics.conf",
-            LIBRARY_CLICKS_FILE = "library-clicks.conf", GLANCE_FILE = "glance.conf",
+            LIBRARY_CLICKS_FILE = "library-clicks.conf",
+            LIBRARY_FEEDBACK_FILE = "library-feedback.conf",
+            GLANCE_FILE = "glance.conf",
             HERO_MODE = "hero_mode";
     private static final String OFFSET = "wallpaper.offset";
 
@@ -499,6 +501,11 @@ final class Config {
     /** Click history file for auto-hiding banner titles after first click. */
     File libraryClicksFile() {
         return new File(shared != null ? shared : dir, LIBRARY_CLICKS_FILE);
+    }
+
+    /** Watched & 0-5 star feedback file synced back to Google Drive sheets by sync_library.py. */
+    File libraryFeedbackFile() {
+        return new File(shared != null ? shared : dir, LIBRARY_FEEDBACK_FILE);
     }
 
     /** Glanceable calendar + note file synced into the media folder. */

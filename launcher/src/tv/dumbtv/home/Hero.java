@@ -93,6 +93,7 @@ final class Hero extends FrameLayout {
         this.io = io;
         setFocusable(true);
         setClickable(true);
+        setLongClickable(true);
         final float radius = dp(14);
         pillBg.setColor(Ui.CHIP_IDLE);
         pillBg.setCornerRadius(radius);
@@ -288,6 +289,48 @@ final class Hero extends FrameLayout {
 
     boolean hasEntries() {
         return !entries.isEmpty();
+    }
+
+    /** Currently shown recommendation entry, or null when empty. */
+    Library.Entry current() {
+        return entries.isEmpty() || index < 0 || index >= entries.size() ? null : entries.get(index);
+    }
+
+    /** Immediately drops a watched/skipped entry from the live Hero banner and shows the next one. */
+    void removeEntry(Library.Entry target) {
+        if (target == null) return;
+        String ck = Library.clickKey(target.pkg, target.title);
+        allEntries.removeIf(e -> Library.clickKey(e.pkg, e.title).equals(ck));
+        entries.removeIf(e -> Library.clickKey(e.pkg, e.title).equals(ck));
+        // Top up visible subset from remaining pool if available
+        if (entries.size() < MAX_VISIBLE && allEntries.size() > entries.size()) {
+            List<Library.Entry> extra = Library.selectSubset(allEntries, entries, MAX_VISIBLE, rng);
+            for (Library.Entry cand : extra) {
+                if (entries.size() >= MAX_VISIBLE) break;
+                boolean exists = false;
+                for (Library.Entry cur : entries) {
+                    if (cur.key().equals(cand.key())) { exists = true; break; }
+                }
+                if (!exists) entries.add(cand);
+            }
+        }
+        StringBuilder k = new StringBuilder();
+        for (Library.Entry e : allEntries) k.append(e.key()).append('\n');
+        entriesKey = k.toString();
+        generation++;
+        rebuildDots();
+        if (entries.isEmpty()) {
+            setVisibility(GONE);
+            expandedLayer.animate().cancel();
+            expandedLayer.setVisibility(INVISIBLE);
+            expandedLayer.setAlpha(0f);
+            for (ImageView v : images) v.setImageDrawable(null);
+            top = -1;
+            return;
+        }
+        if (index >= entries.size()) index = 0;
+        show(index, true);
+        reschedule(INTERVAL_MS);
     }
 
     void start() {
@@ -505,7 +548,7 @@ final class Hero extends FrameLayout {
         title.setText(e.title);
         String app = e.appLabel == null ? e.pkg : e.appLabel.toString();
         String appUpper = app.toUpperCase(java.util.Locale.ROOT);
-        sub.setText(appUpper);
+        sub.setText(appUpper + "   ·   " + getContext().getString(R.string.hero_rate_hint));
         pillTitle.setText(e.title);
         pillApp.setText("·  " + appUpper);
         caption.setAlpha(0f);

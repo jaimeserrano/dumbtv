@@ -72,6 +72,21 @@ public final class LibraryTest {
         check(cls.get(0).hideAfterMs == Library.NEVER_EXPIRE, "classic never-expire parsed");
         check(!Library.isExpired(1000L, 1000L + 365L * 86_400_000L, cls.get(0).hideAfterMs), "classic never expires");
 
+        // Watched & 0-5 star feedback parsing + hide semantics
+        java.util.Map<String, Library.Feedback> fb = Library.parseFeedback(Arrays.asList(
+                "# comment",
+                "com.netflix.ninja|rebel ridge=4|1000|Rebel Ridge",
+                "com.netflix.ninja|rebel ridge=5|2000|Rebel Ridge",
+                "com.hbo.hbonow|interstellar=5|3000|Interstellar",
+                "com.hbo.hbonow|bad classic=0|4000|Bad Classic",
+                "bad|line=9|5000|OutOfRange"));
+        check(fb.size() == 3, "three valid feedback entries, got " + fb.size());
+        Library.Feedback rr = fb.get("com.netflix.ninja|rebel ridge");
+        check(rr != null && rr.rating == 5 && rr.at == 2000L && "Rebel Ridge".equals(rr.rawTitle), "latest rating kept");
+        check(Library.isHiddenByFeedback(rr, Library.HIDE_AFTER_MS), "rated Pick hides immediately");
+        check(!Library.isHiddenByFeedback(fb.get("com.hbo.hbonow|interstellar"), Library.NEVER_EXPIRE), "5-star Classic stays");
+        check(Library.isHiddenByFeedback(fb.get("com.hbo.hbonow|bad classic"), Library.NEVER_EXPIRE), "0-star Classic hides");
+
         // Balanced bucket subset selection: 1 pinned + 4 recent + 10 picks + 4 comfort -> max 8 (1 pinned, 2 recent, 3 picks, 2 comfort)
         java.util.List<String> poolLines = new java.util.ArrayList<>();
         poolLines.add("p1.jpg | Ep One | com.apple.atve.amazon.appletv | https://tv.apple.com/1 | _pin=1,_hide_min=60");

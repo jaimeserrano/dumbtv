@@ -135,6 +135,20 @@ final class Library {
         return isExpired(clickedAt, now, HIDE_AFTER_MS);
     }
 
+    /** User rating / watched feedback persisted in library-feedback.conf. */
+    static final class Feedback {
+        /** Rating -1 = watched (no score), 0 = skip/not interested, 1..5 = star rating. */
+        final int rating;
+        final long at;
+        final String rawTitle;
+
+        Feedback(int rating, long at, String rawTitle) {
+            this.rating = rating;
+            this.at = at;
+            this.rawTitle = rawTitle == null ? "" : rawTitle;
+        }
+    }
+
     /** True once a clicked title has lived past its configured grace window (NEVER_EXPIRE stays forever). */
     static boolean isExpired(Long clickedAt, long now, long hideAfterMs) {
         if (hideAfterMs == NEVER_EXPIRE) return false;
@@ -162,6 +176,87 @@ final class Library {
             }
         }
         return out;
+    }
+
+    /** True when user feedback (watched/rated/skipped) should immediately hide this entry. */
+    static boolean isHiddenByFeedback(Feedback fb, long hideAfterMs) {
+        if (fb == null) return false;
+        if (fb.rating == 0) return true; // 0 / Skip hides everywhere (including Classics)
+        return hideAfterMs != NEVER_EXPIRE; // Classics rated 1..5 stay rewatchable; Picks hide immediately
+    }
+
+    /** Parses pkg|title=rating|epochMs|rawTitle lines, keeping the latest timestamp per key. */
+    static Map<String, Feedback> parseFeedback(List<String> lines) {
+        Map<String, Feedback> out = new TreeMap<>();
+        for (String raw : lines) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            int eq = line.indexOf('=');
+            if (eq <= 0) continue;
+            String k = line.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+            if (k.isEmpty()) continue;
+            String[] parts = line.substring(eq + 1).split("\\|", -1);
+            if (parts.length < 2) continue;
+            try {
+                int rating = Integer.parseInt(parts[0].trim());
+                long ts = Long.parseLong(parts[1].trim());
+                String title = parts.length > 2 ? parts[2].trim() : "";
+                if (rating < -1 || rating > 5 || ts <= 0) continue;
+                Feedback prev = out.get(k);
+                if (prev == null || ts >= prev.at) out.put(k, new Feedback(rating, ts, title));
+            } catch (NumberFormatException ignored) {
+                // skip malformed feedback line
+            }
+        }
+        return out;
+    }
+
+    private static Map<String, Feedback> loadFeedback(Config cfg) {
+        File f = cfg.libraryFeedbackFile();
+        if (f == null || !f.isFile()) return new TreeMap<>();
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(
+                new FileInputStream(f), StandardCharsets.UTF_8))) {
+            for (String line; (line = r.readLine()) != null; ) lines.add(line);
+        } catch (IOException e) {
+            return new TreeMap<>();
+        }
+        return parseFeedback(lines);
+    }
+
+    /** Records a 0-5 star rating (or -1 = watched, no rating) for sync back to Google Sheets. */
+    static void recordFeedback(Config cfg, Entry e, int rating, long now) {
+        if (cfg == null || e == null || now <= 0 || rating < -1 || rating > 5) return;
+        File f = cfg.libraryFeedbackFile();
+        if (f == null) return;
+        String key = clickKey(e.pkg, e.title);
+        String safeTitle = e.title.replace('|', ' ').replace('\n', ' ').replace('\r', ' ').trim();
+        Map<String, Feedback> map = loadFeedback(cfg);
+        map.put(key, new Feedback(rating, now, safeTitle));
+        File parent = f.getParentFile();
+        if (parent != null) parent.mkdirs();
+        File tmp = new File(parent, f.getName() + ".tmp");
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
+            w.write("# library banner watched & 0-5 star feedback (pkg|title=rating|epochMs|rawTitle)\n");
+            for (Map.Entry<String, Feedback> kv : map.entrySet()) {
+                Feedback fb = kv.getValue();
+                w.write(kv.getKey());
+                w.write('=');
+                w.write(Integer.toString(fb.rating));
+                w.write('|');
+                w.write(Long.toString(fb.at));
+                w.write('|');
+                w.write(fb.rawTitle);
+                w.write('\n');
+            }
+        } catch (IOException ignored) {
+            tmp.delete();
+            return;
+        }
+        if (!tmp.renameTo(f)) {
+            if (f.delete()) tmp.renameTo(f);
+            else tmp.delete();
+        }
     }
 
     private static Map<String, Long> loadClicks(Config cfg) {
@@ -319,10 +414,13 @@ final class Library {
             return out;
         }
         Map<String, Long> clicks = loadClicks(cfg);
+        Map<String, Feedback> feedback = loadFeedback(cfg);
         long now = System.currentTimeMillis();
         PackageManager pm = c.getPackageManager();
         for (Entry e : parse(lines)) {
-            if (isExpired(clicks.get(clickKey(e.pkg, e.title)), now, e.hideAfterMs)) continue;
+            String ck = clickKey(e.pkg, e.title);
+            if (isHiddenByFeedback(feedback.get(ck), e.hideAfterMs)) continue;
+            if (isExpired(clicks.get(ck), now, e.hideAfterMs)) continue;
             File f = new File(dir, e.image);
             if (!f.isFile()) continue;
             try {

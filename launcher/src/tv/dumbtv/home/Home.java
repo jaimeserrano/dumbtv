@@ -557,6 +557,7 @@ public final class Home extends Activity {
         if (code == KeyEvent.KEYCODE_MENU) {
             View f = getCurrentFocus();
             if (f instanceof Tile) menu((Tile) f);
+            else if (f == hero && hero.current() != null) heroMenu(hero.current());
             else startActivity(new Intent(this, Options.class));
             return true;
         }
@@ -862,6 +863,10 @@ public final class Home extends Activity {
 
         hero = new Hero(this, ui, io);
         hero.setOnClickListener(v -> hero.openCurrent());
+        hero.setOnLongClickListener(v -> {
+            if (!locked() && hero.current() != null) heroMenu(hero.current());
+            return true;
+        });
         hero.setOnFocusChangeListener((v, has) -> {
             if (has) focusBackground(null);
         });
@@ -1689,6 +1694,37 @@ public final class Home extends Activity {
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, R.string.could_not_open, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void heroMenu(Library.Entry e) {
+        if (locked() || e == null) return;
+        final String[] labels = {
+            getString(R.string.rate_5),
+            getString(R.string.rate_4),
+            getString(R.string.rate_3),
+            getString(R.string.rate_2),
+            getString(R.string.rate_1),
+            getString(R.string.rate_0),
+            getString(R.string.rate_watched_only),
+        };
+        final int[] scores = {5, 4, 3, 2, 1, 0, -1};
+        new AlertDialog.Builder(this, Ui.DIALOG)
+                .setTitle(e.title)
+                .setItems(labels, (d, which) -> {
+                    int rating = scores[which];
+                    Library.recordFeedback(cfg, e, rating, System.currentTimeMillis());
+                    String msg = rating > 0
+                            ? getString(R.string.rate_saved_stars, e.title, rating)
+                            : rating == 0
+                            ? getString(R.string.rate_saved_skip, e.title)
+                            : getString(R.string.rate_saved_watched, e.title);
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+                    if (Library.isHiddenByFeedback(new Library.Feedback(rating, 1L, e.title), e.hideAfterMs)) {
+                        hero.removeEntry(e);
+                        if (!heroShown()) focusFirst();
+                    }
+                })
+                .show();
     }
 
     private void menu(Tile t) {

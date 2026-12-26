@@ -17,6 +17,17 @@
     <string name="picks">Sugerencias</string>
     <string name="hero_picks">SUGERENCIAS</string>
     <string name="hero_classics">CLÁSICOS</string>
+    <string name="hero_rate_hint">☰ Calificar / Vista</string>
+    <string name="rate_5">★★★★★  5 — Me encantó (Vista)</string>
+    <string name="rate_4">★★★★☆  4 — Muy buena (Vista)</string>
+    <string name="rate_3">★★★☆☆  3 — Buena (Vista)</string>
+    <string name="rate_2">★★☆☆☆  2 — Regular (Vista)</string>
+    <string name="rate_1">★☆☆☆☆  1 — No me gustó (Vista)</string>
+    <string name="rate_0">☆☆☆☆☆  0 — Omitir / No me interesa</string>
+    <string name="rate_watched_only">✓  Marcar vista (sin calificación)</string>
+    <string name="rate_saved_stars">%1$s — %2$d/5 ★ (Vista)</string>
+    <string name="rate_saved_skip">%1$s — Omitida</string>
+    <string name="rate_saved_watched">%1$s — Marcada como vista</string>
     <string name="glance_next">PRÓXIMO</string>
     <string name="glance_note">NOTA</string>
     <string name="art">Arte</string>
