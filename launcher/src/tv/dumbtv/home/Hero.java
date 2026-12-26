@@ -81,9 +81,8 @@ final class Hero extends FrameLayout {
         setFocusable(true);
         setClickable(true);
         final float radius = dp(14);
-        pillBg.setColor(0xA810121A);
+        pillBg.setColor(Ui.CHIP_IDLE);
         pillBg.setCornerRadius(radius);
-        pillBg.setStroke(dp(1), 0x38FFFFFF);
         setBackground(pillBg);
         setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -151,9 +150,10 @@ final class Hero extends FrameLayout {
         pillLayer.setOrientation(LinearLayout.HORIZONTAL);
         pillLayer.setGravity(Gravity.CENTER_VERTICAL);
         pillLayer.setPadding(dp(20), 0, dp(20), 0);
-        TextView tag = Ui.text(c, 11, 0x99FFFFFF, Ui.MEDIUM);
+        TextView tag = Ui.text(c, 11, Ui.CHIP_TEXT, Ui.MEDIUM);
         tag.setText("PICKS");
         tag.setLetterSpacing(0.16f);
+        tag.setShadowLayer(dp(4), 0, dp(1), 0xBB000000);
         LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(WRAP, WRAP);
         tagLp.rightMargin = dp(14);
         pillLayer.addView(tag, tagLp);
@@ -161,13 +161,15 @@ final class Hero extends FrameLayout {
         pillTitle = Ui.text(c, 15, Ui.TEXT, Ui.MEDIUM);
         pillTitle.setSingleLine();
         pillTitle.setEllipsize(TextUtils.TruncateAt.END);
+        pillTitle.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
         LinearLayout.LayoutParams ptLp = new LinearLayout.LayoutParams(WRAP, WRAP);
         ptLp.rightMargin = dp(10);
         pillLayer.addView(pillTitle, ptLp);
 
-        pillApp = Ui.text(c, 12, 0xAAFFFFFF, Ui.MEDIUM);
+        pillApp = Ui.text(c, 12, Ui.CHIP_TEXT, Ui.MEDIUM);
         pillApp.setSingleLine();
         pillApp.setLetterSpacing(0.08f);
+        pillApp.setShadowLayer(dp(4), 0, dp(1), 0xBB000000);
         pillLayer.addView(pillApp, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         pillDots = new LinearLayout(c);
