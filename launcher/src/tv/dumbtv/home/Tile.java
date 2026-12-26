@@ -19,9 +19,8 @@ import android.view.View;
 /** A card drawn in one pass: banner, or icon, or an input name; focus ring on top. */
 final class Tile extends View {
     private static final float FOCUS_SCALE = 1.08f;
-    private static final int CLASSICS_GOLD = 0xFFE8C27A;
-    /** Tints luminous ivory app logos into warm antique museum gold while keeping drop shadows black. */
-    private static final ColorFilter GOLD_LOGO = new PorterDuffColorFilter(0xFFF2CE82, PorterDuff.Mode.MULTIPLY);
+    /** Tints luminous ivory app logos into deeper burnished antique gold while keeping shadows pure black. */
+    private static final ColorFilter GOLD_LOGO = new PorterDuffColorFilter(0xFFDDAE58, PorterDuff.Mode.MULTIPLY);
 
     final Item item;
     final String kind;
@@ -39,7 +38,7 @@ final class Tile extends View {
     private final TextPaint under = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     /** With Tile fill › See-through, inputs wear the corner chips' look: a faint fill, the accent on focus. */
     private final boolean chip;
-    private final int accent;
+    private final int accent, defaultFill;
     private boolean moving;
     private boolean classicsGold;
     private final AfterglowTile afterglow;
@@ -64,7 +63,8 @@ final class Tile extends View {
         boolean clear = "clear".equals(Config.get(c).get(Config.TILE_FILL));
         chip = !app && clear;
         this.accent = accent;
-        fill.setColor(clear ? Ui.CHIP_IDLE : app ? Ui.SURFACE : 0xFF17181B);
+        this.defaultFill = clear ? Ui.CHIP_IDLE : app ? Ui.SURFACE : 0xFF17181B;
+        fill.setColor(defaultFill);
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(stroke);
         ring.setColor(accent);
@@ -89,11 +89,12 @@ final class Tile extends View {
         invalidate();
     }
 
-    /** Switches app logos & focus ring between crisp gallery white (Picks) and antique gold (Classics). */
+    /** Switches app cards, logos & focus ring between gallery white (Picks) and dark espresso + burnished gold (Classics). */
     void setClassicsGold(boolean on) {
         if (classicsGold == on) return;
         classicsGold = on;
-        ring.setColor(on ? CLASSICS_GOLD : accent);
+        fill.setColor(on ? Ui.CLASSICS_GLASS : defaultFill);
+        ring.setColor(on ? Ui.CLASSICS_GOLD : accent);
         invalidate();
     }
 

@@ -19,6 +19,13 @@ final class Ui {
     /** The corner chips' unfocused fill and text; input tiles share them. */
     static final int CHIP_IDLE = 0x14FFFFFF;
     static final int CHIP_TEXT = 0xD9FFFFFF;
+    /** Classics mode luxury dark-espresso & burnished antique-gold palette. */
+    static final int CLASSICS_GOLD = 0xFFC99A49;
+    static final int CLASSICS_GOLD_LIGHT = 0xFFE6C27A;
+    static final int CLASSICS_CREAM = 0xFFF2DEC0;
+    static final int CLASSICS_MUTED = 0xCCBFA06A;
+    static final int CLASSICS_GLASS = 0x66120D08;
+    static final int CLASSICS_INK = 0xFF140E08;
     static final int DIALOG = android.R.style.Theme_DeviceDefault_Dialog_Alert;
     static final Typeface LIGHT = Typeface.create("sans-serif-light", Typeface.NORMAL);
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -52,11 +59,15 @@ final class Ui {
 
     /** Accent fill when focused, a faint fill otherwise. */
     static void focusStyle(TextView v, int accent, int idle, float radius) {
+        focusStyle(v, accent, idle, radius, CHIP_TEXT, ink(accent));
+    }
+
+    static void focusStyle(TextView v, int accent, int idle, float radius, int idleText, int focusedText) {
         StateListDrawable bg = new StateListDrawable();
         bg.addState(new int[] {android.R.attr.state_focused}, round(accent, radius));
         bg.addState(new int[0], round(idle, radius));
         v.setBackground(bg);
-        v.setTextColor(focused(ink(accent), CHIP_TEXT));
+        v.setTextColor(focused(focusedText, idleText));
     }
 
     /**
@@ -64,8 +75,12 @@ final class Ui {
      * {@code mark} in the accent, both turning the ink colour on the accent fill when focused.
      */
     static Drawable chipIcon(Drawable shape, Drawable mark, int accent, int size) {
-        shape.mutate().setTintList(focused(ink(accent), CHIP_TEXT));
-        mark.mutate().setTintList(focused(ink(accent), accent));
+        return chipIcon(shape, mark, accent, CHIP_TEXT, ink(accent), size);
+    }
+
+    static Drawable chipIcon(Drawable shape, Drawable mark, int accent, int idleText, int focusedText, int size) {
+        shape.mutate().setTintList(focused(focusedText, idleText));
+        mark.mutate().setTintList(focused(focusedText, accent));
         LayerDrawable d = new LayerDrawable(new Drawable[] {shape, mark});
         d.setBounds(0, 0, size, size);
         return d;

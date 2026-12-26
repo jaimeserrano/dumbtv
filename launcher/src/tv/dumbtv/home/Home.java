@@ -658,9 +658,9 @@ public final class Home extends Activity {
         root.addView(shade, new FrameLayout.LayoutParams(MATCH, MATCH));
         tint = new View(this);
         root.addView(tint, new FrameLayout.LayoutParams(MATCH, MATCH));
-        // Subtle warm candlelight wash faded in over the painting when Classics mode is active.
+        // Rich dark espresso-amber screening-room wash faded in over the painting when Classics mode is active.
         warmWash = new View(this);
-        warmWash.setBackgroundColor(0x16FFB84D);
+        warmWash.setBackgroundColor(0x2E180D04);
         warmWash.setAlpha(0f);
         root.addView(warmWash, new FrameLayout.LayoutParams(MATCH, MATCH));
 
@@ -1077,9 +1077,24 @@ public final class Home extends Activity {
     }
 
     private void applyHeroTheme(boolean classics, boolean animate) {
-        styleClassicsChip();
+        styleAllChips(classics);
         hero.setMode(getString(classics ? R.string.hero_classics : R.string.hero_picks), classics, animate);
         setTilesClassicsGold(classics);
+        // Shift clock, date, glance & APPS header between crisp gallery white and warm champagne / burnished gold
+        if (clock != null) clock.setTextColor(classics ? Ui.CLASSICS_CREAM : Ui.TEXT);
+        if (date != null) date.setTextColor(classics ? Ui.CLASSICS_MUTED : Ui.MUTED);
+        if (glanceDivider != null) glanceDivider.setBackgroundColor(classics ? 0x44C99A49 : 0x33FFFFFF);
+        if (glanceCalRow != null) {
+            ((TextView) glanceCalRow.getChildAt(0)).setTextColor(classics ? Ui.CLASSICS_MUTED : 0x99FFFFFF);
+            glanceCal.setTextColor(classics ? Ui.CLASSICS_CREAM : 0xEBFFFFFF);
+        }
+        if (glanceNoteRow != null) {
+            ((TextView) glanceNoteRow.getChildAt(0)).setTextColor(classics ? Ui.CLASSICS_MUTED : 0x99FFFFFF);
+            glanceNote.setTextColor(classics ? 0xD9E6C999 : 0xCCFFFFFF);
+        }
+        for (Row row : new Row[] {apps, allApps, inputs}) {
+            if (row != null) row.title.setTextColor(classics ? Ui.CLASSICS_MUTED : Ui.FAINT);
+        }
         if (warmWash != null) {
             warmWash.animate().cancel();
             if (animate) warmWash.animate().alpha(classics ? 1f : 0f).setDuration(300).start();
@@ -1100,21 +1115,35 @@ public final class Home extends Activity {
     }
 
     private void styleClassicsChip() {
-        if (classicsChip == null) return;
-        boolean show = !locked() && "on".equals(cfg.get(Config.LIBRARY)) && cfg.hasClassics();
-        classicsChip.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (!show) return;
-        boolean on = classicsMode();
-        int accent = on ? Hero.CLASSICS_GOLD : cfg.accent();
+        styleAllChips(classicsMode());
+    }
+
+    private void styleAllChips(boolean classics) {
         boolean icons = iconChips();
-        int shape = on ? R.drawable.chip_picks : R.drawable.chip_classics;
-        int mark = on ? R.drawable.chip_picks_mark : R.drawable.chip_classics_mark;
-        classicsChip.setTag(new int[] {shape, mark});
-        classicsChip.setContentDescription(getString(on ? R.string.picks : R.string.classics));
-        Ui.focusStyle(classicsChip, accent, on ? 0x26E8C27A : Ui.CHIP_IDLE, dp(icons ? 21 : 18));
-        classicsChip.setCompoundDrawablesRelative(icons ? Ui.chipIcon(getDrawable(shape), getDrawable(mark),
-                accent, dp(22)) : null, null, null, null);
-        chipLook(classicsChip, classicsChip.isFocused());
+        int accent = classics ? Ui.CLASSICS_GOLD : cfg.accent();
+        int idleBg = classics ? Ui.CLASSICS_GLASS : Ui.CHIP_IDLE;
+        int idleText = classics ? Ui.CLASSICS_GOLD_LIGHT : Ui.CHIP_TEXT;
+        int focusedText = classics ? Ui.CLASSICS_INK : Ui.ink(accent);
+
+        if (classicsChip != null) {
+            boolean show = !locked() && "on".equals(cfg.get(Config.LIBRARY)) && cfg.hasClassics();
+            classicsChip.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) {
+                int shape = classics ? R.drawable.chip_picks : R.drawable.chip_classics;
+                int mark = classics ? R.drawable.chip_picks_mark : R.drawable.chip_classics_mark;
+                classicsChip.setTag(new int[] {shape, mark});
+                classicsChip.setContentDescription(getString(classics ? R.string.picks : R.string.classics));
+            }
+        }
+
+        for (TextView c : chips) {
+            if (c.getVisibility() != View.VISIBLE) continue;
+            Ui.focusStyle(c, accent, idleBg, dp(icons ? 21 : 18), idleText, focusedText);
+            int[] art = (int[]) c.getTag();
+            c.setCompoundDrawablesRelative(icons ? Ui.chipIcon(getDrawable(art[0]), getDrawable(art[1]),
+                    accent, idleText, focusedText, dp(22)) : null, null, null, null);
+            chipLook(c, c.isFocused());
+        }
     }
 
     /** Reads the library folder off the UI thread; the banner hides while it has no titles. */

@@ -43,7 +43,6 @@ final class Hero extends FrameLayout {
     static final long SHUFFLE_MS = 30L * 60_000L;
     static final int MAX_VISIBLE = 8;
     static final int COLLAPSED_DP = 44, EXPANDED_DP = 202;
-    static final int CLASSICS_GOLD = 0xFFE8C27A;
     private static final float ZOOM = 1.08f;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -211,33 +210,39 @@ final class Hero extends FrameLayout {
 
     void setAccent(int accent) {
         this.baseAccent = accent;
-        ring.setStroke(dp(3), classicsStyle ? CLASSICS_GOLD : accent);
+        ring.setStroke(dp(3), classicsStyle ? Ui.CLASSICS_GOLD : accent);
         refreshDots();
         expandedLayer.invalidate();
         invalidate();
     }
 
-    /** Updates the collapsed pill's mode badge, palette (cool white vs antique gold), and flip animation. */
+    /** Updates the collapsed pill's mode badge, palette (cool white vs dark espresso & burnished gold), and flip animation. */
     void setMode(String label, boolean classics, boolean animate) {
         this.classicsStyle = classics;
         String glyph = classics ? "\u2605 " : "\u2726 ";
         if (label != null && !label.isEmpty()) pillTag.setText(glyph + label);
         if (classics) {
-            pillBg.setColor(0x22E8C27A);
-            pillBg.setStroke(dp(1), 0x66E8C27A);
-            tagBg.setColor(0x42E8C27A);
-            tagBg.setStroke(dp(1), 0x80E8C27A);
-            pillTag.setTextColor(0xFFFFE5AD);
-            pillApp.setTextColor(0xDDE8C27A);
+            pillBg.setColor(Ui.CLASSICS_GLASS);
+            pillBg.setStroke(dp(1), 0x55C99A49);
+            tagBg.setColor(0x33C99A49);
+            tagBg.setStroke(dp(1), 0x66C99A49);
+            pillTag.setTextColor(Ui.CLASSICS_GOLD_LIGHT);
+            pillTitle.setTextColor(Ui.CLASSICS_CREAM);
+            pillApp.setTextColor(Ui.CLASSICS_MUTED);
+            title.setTextColor(Ui.CLASSICS_CREAM);
+            sub.setTextColor(Ui.CLASSICS_GOLD_LIGHT);
         } else {
             pillBg.setColor(Ui.CHIP_IDLE);
             pillBg.setStroke(0, 0);
             tagBg.setColor(0x26FFFFFF);
             tagBg.setStroke(0, 0);
             pillTag.setTextColor(Ui.TEXT);
+            pillTitle.setTextColor(Ui.TEXT);
             pillApp.setTextColor(Ui.CHIP_TEXT);
+            title.setTextColor(Ui.TEXT);
+            sub.setTextColor(Ui.MUTED);
         }
-        ring.setStroke(dp(3), classics ? CLASSICS_GOLD : baseAccent);
+        ring.setStroke(dp(3), classics ? Ui.CLASSICS_GOLD : baseAccent);
         refreshDots();
         if (animate && getVisibility() == VISIBLE && !hasFocus()) {
             pillLayer.animate().cancel();
@@ -526,9 +531,9 @@ final class Hero extends FrameLayout {
     }
 
     private void refreshDots() {
-        int activeDot = classicsStyle ? CLASSICS_GOLD : 0xFFFFFFFF;
-        int idleDot = classicsStyle ? 0x55E8C27A : 0x55FFFFFF;
-        int idlePillDot = classicsStyle ? 0x4CE8C27A : 0x44FFFFFF;
+        int activeDot = classicsStyle ? Ui.CLASSICS_GOLD : 0xFFFFFFFF;
+        int idleDot = classicsStyle ? 0x55C99A49 : 0x55FFFFFF;
+        int idlePillDot = classicsStyle ? 0x4CC99A49 : 0x44FFFFFF;
         for (int i = 0; i < dots.getChildCount(); i++) {
             boolean on = i == index;
             dots.getChildAt(i).setBackground(Ui.round(on ? activeDot : idleDot, dp(4)));
