@@ -162,7 +162,7 @@ final class Hero extends FrameLayout {
         pillLayer.setGravity(Gravity.CENTER_VERTICAL);
         pillLayer.setPadding(dp(20), 0, dp(20), 0);
         pillTag = Ui.text(c, 11, Ui.CHIP_TEXT, Ui.MEDIUM);
-        pillTag.setText("PICKS");
+        pillTag.setText(c.getString(R.string.hero_picks));
         pillTag.setLetterSpacing(0.16f);
         pillTag.setShadowLayer(dp(4), 0, dp(1), 0xBB000000);
         LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(WRAP, WRAP);

@@ -823,9 +823,9 @@ public final class Home extends Activity {
         LinearLayout.LayoutParams gbLp = new LinearLayout.LayoutParams(0, WRAP, 1f);
         gbLp.topMargin = dp(10);
         gbLp.rightMargin = dp(20);
-        glanceCalRow = glanceRow("NEXT", 14, 0xEBFFFFFF);
+        glanceCalRow = glanceRow(getString(R.string.glance_next), 14, 0xEBFFFFFF);
         glanceCal = (TextView) glanceCalRow.getChildAt(1);
-        glanceNoteRow = glanceRow("NOTE", 13, 0xCCFFFFFF);
+        glanceNoteRow = glanceRow(getString(R.string.glance_note), 13, 0xCCFFFFFF);
         glanceNote = (TextView) glanceNoteRow.getChildAt(1);
         LinearLayout.LayoutParams nrLp = new LinearLayout.LayoutParams(MATCH, WRAP);
         nrLp.topMargin = dp(6);
@@ -1096,7 +1096,7 @@ public final class Home extends Activity {
         boolean classics = on && classicsMode();
         String deck = classics ? Config.LIBRARY_CLASSICS_FILE : Config.LIBRARY_FILE;
         styleClassicsChip();
-        hero.setModeLabel(classics ? "CLASSICS" : "PICKS");
+        hero.setModeLabel(getString(classics ? R.string.hero_classics : R.string.hero_picks));
         io.execute(() -> {
             List<Library.Entry> list = on ? Library.load(this, cfg, deck) : new ArrayList<>();
             if (list.isEmpty() && classics && on) {
@@ -1124,7 +1124,7 @@ public final class Home extends Activity {
         badge.setText(tag);
         badge.setLetterSpacing(0.14f);
         badge.setShadowLayer(dp(4), 0, 0, 0xAA000000);
-        badge.setMinWidth(dp(44));
+        badge.setMinWidth(dp(58));
         TextView body = Ui.text(this, sp, color, Ui.MEDIUM);
         body.setSingleLine(true);
         body.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);

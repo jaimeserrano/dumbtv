@@ -13,6 +13,12 @@
     <string name="options_group_appearance">Apariencia</string>
     <string name="help_switch_delay">Tiempo sin usar la pantalla de inicio antes de cambiar a la entrada seleccionada.</string>
     <string name="options_group_home">Preferencias</string>
+    <string name="classics">Clásicos</string>
+    <string name="picks">Sugerencias</string>
+    <string name="hero_picks">SUGERENCIAS</string>
+    <string name="hero_classics">CLÁSICOS</string>
+    <string name="glance_next">PRÓXIMO</string>
+    <string name="glance_note">NOTA</string>
     <string name="art">Arte</string>
     <string name="settings">Ajustes</string>
     <string name="row_apps">Apps</string>

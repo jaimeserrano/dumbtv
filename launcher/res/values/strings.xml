@@ -17,6 +17,10 @@
     <string name="options_group_home">Preferences</string>
     <string name="classics">Classics</string>
     <string name="picks">Picks</string>
+    <string name="hero_picks">PICKS</string>
+    <string name="hero_classics">CLASSICS</string>
+    <string name="glance_next">NEXT</string>
+    <string name="glance_note">NOTE</string>
     <string name="art">Art</string>
     <string name="settings">Settings</string>
     <string name="row_apps">Apps</string>

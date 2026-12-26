@@ -271,8 +271,10 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         float w = Math.max(time.measureText(clockTime) + half.measureText(clockHalf),
                 day.measureText(clockDay));
         int extraLines = (glance.calendar.isEmpty() ? 0 : 1) + (glance.note.isEmpty() ? 0 : 1);
-        if (!glance.calendar.isEmpty()) w = Math.max(w, Math.min(maxW, glancePaint.measureText("NEXT  " + glance.calendar)));
-        if (!glance.note.isEmpty()) w = Math.max(w, Math.min(maxW, glancePaint.measureText("NOTE  " + glance.note)));
+        String nextLbl = c.getString(R.string.glance_next);
+        String noteLbl = c.getString(R.string.glance_note);
+        if (!glance.calendar.isEmpty()) w = Math.max(w, Math.min(maxW, glancePaint.measureText(nextLbl + "  ·  " + glance.calendar)));
+        if (!glance.note.isEmpty()) w = Math.max(w, Math.min(maxW, glancePaint.measureText(noteLbl + "  ·  " + glance.note)));
         float bottom = top - time.ascent() + (withDate ? Ui.dp(c, 26) : 0) + extraLines * Ui.dp(c, 22);
         float r = 1.8f * (float) Math.hypot(x + w, bottom);
         if (Math.abs(r - shadeR) > 1f) {
@@ -426,12 +428,12 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         float maxW = Math.min(getWidth() * 0.55f, Ui.dp(c, 480));
         if (!glance.calendar.isEmpty()) {
             y += Ui.dp(c, 24);
-            CharSequence line = TextUtils.ellipsize("NEXT  ·  " + glance.calendar, glancePaint, maxW, TextUtils.TruncateAt.END);
+            CharSequence line = TextUtils.ellipsize(c.getString(R.string.glance_next) + "  ·  " + glance.calendar, glancePaint, maxW, TextUtils.TruncateAt.END);
             canvas.drawText(line, 0, line.length(), x, y, glancePaint);
         }
         if (!glance.note.isEmpty()) {
             y += Ui.dp(c, 22);
-            CharSequence line = TextUtils.ellipsize("NOTE  ·  " + glance.note, glancePaint, maxW, TextUtils.TruncateAt.END);
+            CharSequence line = TextUtils.ellipsize(c.getString(R.string.glance_note) + "  ·  " + glance.note, glancePaint, maxW, TextUtils.TruncateAt.END);
             canvas.drawText(line, 0, line.length(), x, y, glancePaint);
         }
     }
