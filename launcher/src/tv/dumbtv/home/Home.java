@@ -75,6 +75,8 @@ public final class Home extends Activity {
     private final List<TextView> chips = new ArrayList<>();
     /** Opens Art mode; shown only with Options › Art mode on. */
     private TextView artChip;
+    /** Toggles Hero banner between Picks and Classics; shown when library-classics.conf exists. */
+    private TextView classicsChip;
     private TextView restartChip;
     private Config cfg;
     private TvInputManager tv;
@@ -834,6 +836,9 @@ public final class Home extends Activity {
         restartChip = chip(getString(R.string.restart), R.drawable.chip_restart, R.drawable.chip_restart_mark,
                 v -> openRestart());
         head.addView(restartChip);
+        classicsChip = chip(getString(R.string.classics), R.drawable.chip_classics, R.drawable.chip_classics_mark,
+                v -> toggleHeroMode());
+        head.addView(classicsChip);
         artChip = chip(getString(R.string.art), R.drawable.chip_art, R.drawable.chip_art_mark,
                 v -> startActivity(new Intent(this, ArtScreen.class)));
         head.addView(artChip);
@@ -986,6 +991,7 @@ public final class Home extends Activity {
         }
         if (!"on".equals(cfg.get(Config.ART))) artChip.setVisibility(View.GONE);
         if (!"on".equals(cfg.get(Config.RESTART))) restartChip.setVisibility(View.GONE);
+        styleClassicsChip();
         meter.setVisibility("on".equals(cfg.get(Config.MEMORY)) ? View.VISIBLE : View.GONE);
         meter.setAccent(accent);
         hero.setAccent(accent);
@@ -1053,16 +1059,52 @@ public final class Home extends Activity {
         return hero.getVisibility() == View.VISIBLE && hero.hasEntries();
     }
 
+    private boolean classicsMode() {
+        return "classics".equals(cfg.get(Config.HERO_MODE, "picks")) && cfg.hasClassics();
+    }
+
+    private void toggleHeroMode() {
+        if (!cfg.hasClassics()) return;
+        boolean nextClassics = !classicsMode();
+        cfg.set(Config.HERO_MODE, nextClassics ? "classics" : "picks");
+        styleClassicsChip();
+        loadLibrary();
+    }
+
+    private void styleClassicsChip() {
+        if (classicsChip == null) return;
+        boolean show = !locked() && "on".equals(cfg.get(Config.LIBRARY)) && cfg.hasClassics();
+        classicsChip.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        boolean on = classicsMode();
+        int accent = cfg.accent();
+        boolean icons = iconChips();
+        int idle = on ? 0x38FFFFFF : Ui.CHIP_IDLE;
+        Ui.focusStyle(classicsChip, accent, idle, dp(icons ? 21 : 18));
+        int[] art = (int[]) classicsChip.getTag();
+        classicsChip.setCompoundDrawablesRelative(icons ? Ui.chipIcon(getDrawable(art[0]), getDrawable(art[1]),
+                accent, dp(22)) : null, null, null, null);
+        chipLook(classicsChip, classicsChip.isFocused());
+    }
+
     /** Reads the library folder off the UI thread; the banner hides while it has no titles. */
     private void loadLibrary() {
         int generation = ++libraryGeneration;
         boolean on = "on".equals(cfg.get(Config.LIBRARY));
+        boolean classics = on && classicsMode();
+        String deck = classics ? Config.LIBRARY_CLASSICS_FILE : Config.LIBRARY_FILE;
+        styleClassicsChip();
+        hero.setModeLabel(classics ? "CLASSICS" : "PICKS");
         io.execute(() -> {
-            List<Library.Entry> list = on ? Library.load(this, cfg) : new ArrayList<>();
+            List<Library.Entry> list = on ? Library.load(this, cfg, deck) : new ArrayList<>();
+            if (list.isEmpty() && classics && on) {
+                list = Library.load(this, cfg, Config.LIBRARY_FILE);
+            }
+            final List<Library.Entry> result = list;
             ui.post(() -> {
                 if (generation != libraryGeneration || isDestroyed()) return;
                 boolean was = heroShown();
-                hero.setEntries(list);
+                hero.setEntries(result);
                 if (was && !heroShown()) focusFirst();
                 // A shorter top keeps the clock, banner and apps row on one screen.
                 column.setPadding(0, heroShown() ? dp(26) : dp(40), 0, column.getPaddingBottom());

@@ -66,6 +66,12 @@ public final class LibraryTest {
         check(Library.isExpired(1000L, 1000L + twoWeeks, smart.get(2).hideAfterMs), "comfort hidden at 14d");
         check(Library.isExpired(1000L, 1000L + 3_600_000L, smart.get(0).hideAfterMs), "episode hidden at 60m");
 
+        // Never-expire rewatchable classic (_hide_min=-1)
+        List<Library.Entry> cls = Library.parse(Arrays.asList(
+                "classic.jpg | Interstellar | com.hbo.hbonow | https://play.max.com/1 | _hide_min=-1"));
+        check(cls.get(0).hideAfterMs == Library.NEVER_EXPIRE, "classic never-expire parsed");
+        check(!Library.isExpired(1000L, 1000L + 365L * 86_400_000L, cls.get(0).hideAfterMs), "classic never expires");
+
         // Balanced bucket subset selection: 1 pinned + 4 recent + 10 picks + 4 comfort -> max 8 (1 pinned, 2 recent, 3 picks, 2 comfort)
         java.util.List<String> poolLines = new java.util.ArrayList<>();
         poolLines.add("p1.jpg | Ep One | com.apple.atve.amazon.appletv | https://tv.apple.com/1 | _pin=1,_hide_min=60");

@@ -41,6 +41,7 @@ final class Library {
     static final String DIR = Config.LIBRARY_DIR;
     static final String FILE = Config.LIBRARY_FILE;
     static final long HIDE_AFTER_MS = 7L * 86_400_000L;
+    static final long NEVER_EXPIRE = -1L;
 
     static final class Entry {
         static final String CAT_PICK = "pick";
@@ -65,7 +66,7 @@ final class Library {
             this.pkg = pkg;
             this.uri = uri;
             this.extras = extras;
-            this.hideAfterMs = hideAfterMs > 0 ? hideAfterMs : HIDE_AFTER_MS;
+            this.hideAfterMs = hideAfterMs == NEVER_EXPIRE ? NEVER_EXPIRE : (hideAfterMs > 0 ? hideAfterMs : HIDE_AFTER_MS);
             this.pinned = pinned;
             this.category = (category == null || category.isEmpty()) ? CAT_PICK : category;
         }
@@ -103,7 +104,8 @@ final class Library {
                     if ("_hide_min".equals(k)) {
                         try {
                             long mins = Long.parseLong(v);
-                            if (mins > 0) hideAfterMs = mins * 60_000L;
+                            if (mins < 0) hideAfterMs = NEVER_EXPIRE;
+                            else if (mins > 0) hideAfterMs = mins * 60_000L;
                         } catch (NumberFormatException ignored) {
                             // keep default 7 days
                         }
@@ -133,8 +135,9 @@ final class Library {
         return isExpired(clickedAt, now, HIDE_AFTER_MS);
     }
 
-    /** True once a clicked title has lived past its configured grace window. */
+    /** True once a clicked title has lived past its configured grace window (NEVER_EXPIRE stays forever). */
     static boolean isExpired(Long clickedAt, long now, long hideAfterMs) {
+        if (hideAfterMs == NEVER_EXPIRE) return false;
         long limit = hideAfterMs > 0 ? hideAfterMs : HIDE_AFTER_MS;
         return clickedAt != null && clickedAt > 0 && (now - clickedAt) >= limit;
     }
@@ -299,12 +302,18 @@ final class Library {
 
     /** The titles whose picture exists, whose app is installed/enabled, and not expired after click. */
     static List<Entry> load(Context c, Config cfg) {
+        return load(c, cfg, FILE);
+    }
+
+    /** Loads a named library deck (e.g. {@code library.conf} or {@code library-classics.conf}). */
+    static List<Entry> load(Context c, Config cfg, String fileName) {
         List<Entry> out = new ArrayList<>();
         File dir = cfg.libraryDir();
         if (dir == null) return out;
+        String target = (fileName == null || fileName.isEmpty()) ? FILE : fileName;
         List<String> lines = new ArrayList<>();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                new FileInputStream(new File(dir, FILE)), StandardCharsets.UTF_8))) {
+                new FileInputStream(new File(dir, target)), StandardCharsets.UTF_8))) {
             for (String line; (line = r.readLine()) != null; ) lines.add(line);
         } catch (IOException e) {
             return out;

@@ -173,9 +173,11 @@ final class Config {
 
     /** Folder of wallpapers, next to home.conf, that Background › Image file rotates through. */
     static final String WALLPAPERS = "wallpapers";
-    /** Folder and list of {@link Library}, next to home.conf like the wallpapers. */
+    /** Folder and lists of {@link Library}, next to home.conf like the wallpapers. */
     static final String LIBRARY_DIR = "library", LIBRARY_FILE = "library.conf",
-            LIBRARY_CLICKS_FILE = "library-clicks.conf", GLANCE_FILE = "glance.conf";
+            LIBRARY_CLASSICS_FILE = "library-classics.conf",
+            LIBRARY_CLICKS_FILE = "library-clicks.conf", GLANCE_FILE = "glance.conf",
+            HERO_MODE = "hero_mode";
     private static final String OFFSET = "wallpaper.offset";
 
     private static final int[] ACCENTS = {
@@ -488,7 +490,13 @@ final class Config {
         return null;
     }
 
-    /** Click history file for auto-hiding banner titles 7 days after first click. */
+    /** True when the Classics / Comfort library deck exists on disk. */
+    boolean hasClassics() {
+        File dir = libraryDir();
+        return dir != null && new File(dir, LIBRARY_CLASSICS_FILE).isFile();
+    }
+
+    /** Click history file for auto-hiding banner titles after first click. */
     File libraryClicksFile() {
         return new File(shared != null ? shared : dir, LIBRARY_CLICKS_FILE);
     }

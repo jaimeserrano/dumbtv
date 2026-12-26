@@ -52,7 +52,7 @@ final class Hero extends FrameLayout {
     private final FrameLayout expandedLayer;
     private FrameLayout overlayHost;
     private final LinearLayout pillLayer;
-    private final TextView pillTitle, pillApp;
+    private final TextView pillTag, pillTitle, pillApp;
     private final LinearLayout pillDots;
     private final GradientDrawable pillBg = new GradientDrawable();
     private final ImageView[] images = new ImageView[2];
@@ -161,13 +161,13 @@ final class Hero extends FrameLayout {
         pillLayer.setOrientation(LinearLayout.HORIZONTAL);
         pillLayer.setGravity(Gravity.CENTER_VERTICAL);
         pillLayer.setPadding(dp(20), 0, dp(20), 0);
-        TextView tag = Ui.text(c, 11, Ui.CHIP_TEXT, Ui.MEDIUM);
-        tag.setText("PICKS");
-        tag.setLetterSpacing(0.16f);
-        tag.setShadowLayer(dp(4), 0, dp(1), 0xBB000000);
+        pillTag = Ui.text(c, 11, Ui.CHIP_TEXT, Ui.MEDIUM);
+        pillTag.setText("PICKS");
+        pillTag.setLetterSpacing(0.16f);
+        pillTag.setShadowLayer(dp(4), 0, dp(1), 0xBB000000);
         LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(WRAP, WRAP);
         tagLp.rightMargin = dp(14);
-        pillLayer.addView(tag, tagLp);
+        pillLayer.addView(pillTag, tagLp);
 
         pillTitle = Ui.text(c, 15, Ui.TEXT, Ui.MEDIUM);
         pillTitle.setSingleLine();
@@ -207,6 +207,11 @@ final class Hero extends FrameLayout {
         refreshDots();
         expandedLayer.invalidate();
         invalidate();
+    }
+
+    /** Updates the collapsed pill's left mode tag (e.g. "PICKS" vs "CLASSICS"). */
+    void setModeLabel(String label) {
+        if (label != null && !label.isEmpty()) pillTag.setText(label);
     }
 
     /** Swaps in a new list; nothing reloads when the titles and pictures are the same. */
