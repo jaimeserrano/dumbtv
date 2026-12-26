@@ -41,20 +41,26 @@ final class Library {
     static final class Entry {
         final String image, title, pkg, uri;
         final Map<String, String> extras;
+        final long hideAfterMs;
         File file;
         CharSequence appLabel;
 
         Entry(String image, String title, String pkg, String uri, Map<String, String> extras) {
+            this(image, title, pkg, uri, extras, HIDE_AFTER_MS);
+        }
+
+        Entry(String image, String title, String pkg, String uri, Map<String, String> extras, long hideAfterMs) {
             this.image = image;
             this.title = title;
             this.pkg = pkg;
             this.uri = uri;
             this.extras = extras;
+            this.hideAfterMs = hideAfterMs > 0 ? hideAfterMs : HIDE_AFTER_MS;
         }
 
         /** Same title, same picture on disk: nothing to reload. */
         String key() {
-            return image + "|" + title + "|" + pkg + "|" + uri + "|" + extras
+            return image + "|" + title + "|" + pkg + "|" + uri + "|" + extras + "|" + hideAfterMs
                     + (file == null ? "" : "|" + file.lastModified());
         }
     }
@@ -73,13 +79,26 @@ final class Library {
             if (image.isEmpty() || pkg.isEmpty() || image.contains("/") || image.contains("..")) continue;
             String uri = f.length > 3 ? f[3].trim() : "";
             Map<String, String> extras = new LinkedHashMap<>();
+            long hideAfterMs = HIDE_AFTER_MS;
             if (f.length > 4) {
                 for (String kv : f[4].split(",")) {
                     int eq = kv.indexOf('=');
-                    if (eq > 0) extras.put(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim());
+                    if (eq <= 0) continue;
+                    String k = kv.substring(0, eq).trim();
+                    String v = kv.substring(eq + 1).trim();
+                    if ("_hide_min".equals(k)) {
+                        try {
+                            long mins = Long.parseLong(v);
+                            if (mins > 0) hideAfterMs = mins * 60_000L;
+                        } catch (NumberFormatException ignored) {
+                            // keep default 7 days
+                        }
+                    } else if (!k.startsWith("_")) {
+                        extras.put(k, v);
+                    }
                 }
             }
-            out.add(new Entry(image, title.isEmpty() ? image : title, pkg, uri, extras));
+            out.add(new Entry(image, title.isEmpty() ? image : title, pkg, uri, extras, hideAfterMs));
         }
         return out;
     }
@@ -91,9 +110,15 @@ final class Library {
         return p + "|" + t;
     }
 
-    /** True once a clicked title has lived past the 1-week grace window. */
+    /** True once a clicked title has lived past the default 1-week grace window. */
     static boolean isExpired(Long clickedAt, long now) {
-        return clickedAt != null && clickedAt > 0 && (now - clickedAt) >= HIDE_AFTER_MS;
+        return isExpired(clickedAt, now, HIDE_AFTER_MS);
+    }
+
+    /** True once a clicked title has lived past its configured grace window. */
+    static boolean isExpired(Long clickedAt, long now, long hideAfterMs) {
+        long limit = hideAfterMs > 0 ? hideAfterMs : HIDE_AFTER_MS;
+        return clickedAt != null && clickedAt > 0 && (now - clickedAt) >= limit;
     }
 
     /** Parses key=epochMs lines, keeping the earliest timestamp per key. */
@@ -177,7 +202,7 @@ final class Library {
         long now = System.currentTimeMillis();
         PackageManager pm = c.getPackageManager();
         for (Entry e : parse(lines)) {
-            if (isExpired(clicks.get(clickKey(e.pkg, e.title)), now)) continue;
+            if (isExpired(clicks.get(clickKey(e.pkg, e.title)), now, e.hideAfterMs)) continue;
             File f = new File(dir, e.image);
             if (!f.isFile()) continue;
             try {

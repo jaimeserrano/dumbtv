@@ -48,6 +48,21 @@ public final class LibraryTest {
         check(!Library.isExpired(null, 10_000_000_000L), "unclicked never expires");
         check(!Library.isExpired(1000L, 1000L + Library.HIDE_AFTER_MS - 1), "visible before 7 days");
         check(Library.isExpired(1000L, 1000L + Library.HIDE_AFTER_MS), "hidden at 7 days");
+
+        // Per-entry expiry windows (_hide_min): new episodes (60m) vs comfort binge shows (14d = 20160m)
+        List<Library.Entry> smart = Library.parse(Arrays.asList(
+                "ep.jpg | Severance · S02E05 | com.apple.atve.amazon.appletv | https://tv.apple.com/show/x | _hide_min=60",
+                "nf.jpg | Show · S01E02 | com.netflix.ninja | https://www.netflix.com/title/123 | source=30,_hide_min=60",
+                "mf.jpg | Modern Family | com.disney.disneyplus | https://www.disneyplus.com/browse/entity-1 | _hide_min=20160"));
+        check(smart.size() == 3, "three smart entries");
+        check(smart.get(0).extras.isEmpty() && smart.get(0).hideAfterMs == 3_600_000L, "episode 60m & meta stripped");
+        check("30".equals(smart.get(1).extras.get("source")) && smart.get(1).extras.size() == 1
+                && smart.get(1).hideAfterMs == 3_600_000L, "netflix source kept, _hide_min stripped");
+        long twoWeeks = 14L * 86_400_000L;
+        check(smart.get(2).hideAfterMs == twoWeeks, "comfort show 14d");
+        check(!Library.isExpired(1000L, 1000L + twoWeeks - 1, smart.get(2).hideAfterMs), "comfort visible <14d");
+        check(Library.isExpired(1000L, 1000L + twoWeeks, smart.get(2).hideAfterMs), "comfort hidden at 14d");
+        check(Library.isExpired(1000L, 1000L + 3_600_000L, smart.get(0).hideAfterMs), "episode hidden at 60m");
         System.out.println("LibraryTest ok");
     }
 }
