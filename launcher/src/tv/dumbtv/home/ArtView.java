@@ -74,9 +74,11 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
     private final TextPaint time = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint half = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint day = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint glancePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shade = new Paint();
     private float shadeR;
     private String clockTime = "", clockHalf = "", clockDay = "";
+    private Glance glance = Glance.EMPTY;
     private boolean ticking;
     private final BroadcastReceiver minute = new BroadcastReceiver() {
         @Override
@@ -154,6 +156,9 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         day.setTypeface(Ui.MEDIUM);
         day.setTextSize(Ui.dp(c, 14));
         day.setAlpha(230);
+        glancePaint.set(day);
+        glancePaint.setTextSize(Ui.dp(c, 13));
+        glancePaint.setAlpha(215);
         read();
     }
 
@@ -259,16 +264,21 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         clockHalf = hours24 ? "" : " " + DateFormat.format("a", now);
         clockDay = withDate ? DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(),
                 "EEEEdMMMM"), now).toString() : "";
+        glance = Glance.load(Config.get(getContext()));
         Context c = getContext();
         float x = Ui.dp(c, 48), top = Ui.dp(c, 40);
+        float maxW = Ui.dp(c, 420);
         float w = Math.max(time.measureText(clockTime) + half.measureText(clockHalf),
                 day.measureText(clockDay));
-        float bottom = top - time.ascent() + (withDate ? Ui.dp(c, 26) : 0);
+        int extraLines = (glance.calendar.isEmpty() ? 0 : 1) + (glance.note.isEmpty() ? 0 : 1);
+        if (!glance.calendar.isEmpty()) w = Math.max(w, Math.min(maxW, glancePaint.measureText("NEXT  " + glance.calendar)));
+        if (!glance.note.isEmpty()) w = Math.max(w, Math.min(maxW, glancePaint.measureText("NOTE  " + glance.note)));
+        float bottom = top - time.ascent() + (withDate ? Ui.dp(c, 26) : 0) + extraLines * Ui.dp(c, 22);
         float r = 1.8f * (float) Math.hypot(x + w, bottom);
         if (Math.abs(r - shadeR) > 1f) {
             shadeR = r;
             shade.setShader(new RadialGradient(0, 0, shadeR,
-                    new int[] {0x80000000, 0x66000000, 0x40000000, 0x14000000, 0x00000000},
+                    new int[] {0x88000000, 0x6B000000, 0x44000000, 0x16000000, 0x00000000},
                     new float[] {0f, 0.3f, 0.5f, 0.75f, 1f}, Shader.TileMode.CLAMP));
         }
         invalidate();
@@ -408,6 +418,21 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         canvas.drawCircle(0, 0, shadeR, shade);
         canvas.drawText(clockTime, x, base, time);
         if (!clockHalf.isEmpty()) canvas.drawText(clockHalf, x + time.measureText(clockTime), base, half);
-        if (withDate) canvas.drawText(clockDay, x, base + Ui.dp(c, 26), day);
+        float y = base;
+        if (withDate) {
+            y += Ui.dp(c, 26);
+            canvas.drawText(clockDay, x, y, day);
+        }
+        float maxW = Math.min(getWidth() * 0.55f, Ui.dp(c, 480));
+        if (!glance.calendar.isEmpty()) {
+            y += Ui.dp(c, 24);
+            CharSequence line = TextUtils.ellipsize("NEXT  ·  " + glance.calendar, glancePaint, maxW, TextUtils.TruncateAt.END);
+            canvas.drawText(line, 0, line.length(), x, y, glancePaint);
+        }
+        if (!glance.note.isEmpty()) {
+            y += Ui.dp(c, 22);
+            CharSequence line = TextUtils.ellipsize("NOTE  ·  " + glance.note, glancePaint, maxW, TextUtils.TruncateAt.END);
+            canvas.drawText(line, 0, line.length(), x, y, glancePaint);
+        }
     }
 }

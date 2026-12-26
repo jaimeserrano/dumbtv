@@ -99,6 +99,9 @@ public final class Home extends Activity {
     private View tint;
     private LinearLayout head;
     private TextView clock, date;
+    private View glanceDivider;
+    private LinearLayout glanceBox, glanceCalRow, glanceNoteRow;
+    private TextView glanceCal, glanceNote;
     private Meter meter;
     private Row apps, allApps, inputs;
     private Hero hero;
@@ -347,6 +350,7 @@ public final class Home extends Activity {
         else background();
         refreshRecent();
         loadLibrary();
+        loadGlance();
         hero.start();
         IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
         f.addAction(Intent.ACTION_TIME_CHANGED);
@@ -800,7 +804,33 @@ public final class Home extends Activity {
         under.topMargin = dp(12);
         under.leftMargin = dp(2);
         when.addView(meter, under);
-        head.addView(when, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        head.addView(when, new LinearLayout.LayoutParams(WRAP, WRAP));
+
+        glanceDivider = new View(this);
+        glanceDivider.setBackgroundColor(0x33FFFFFF);
+        glanceDivider.setVisibility(View.GONE);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(dp(1), dp(48));
+        divLp.leftMargin = dp(24);
+        divLp.rightMargin = dp(22);
+        divLp.topMargin = dp(12);
+        head.addView(glanceDivider, divLp);
+
+        glanceBox = new LinearLayout(this);
+        glanceBox.setOrientation(LinearLayout.VERTICAL);
+        glanceBox.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams gbLp = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        gbLp.topMargin = dp(10);
+        gbLp.rightMargin = dp(20);
+        glanceCalRow = glanceRow("NEXT", 14, 0xEBFFFFFF);
+        glanceCal = (TextView) glanceCalRow.getChildAt(1);
+        glanceNoteRow = glanceRow("NOTE", 13, 0xCCFFFFFF);
+        glanceNote = (TextView) glanceNoteRow.getChildAt(1);
+        LinearLayout.LayoutParams nrLp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        nrLp.topMargin = dp(6);
+        glanceBox.addView(glanceCalRow, new LinearLayout.LayoutParams(MATCH, WRAP));
+        glanceBox.addView(glanceNoteRow, nrLp);
+        head.addView(glanceBox, gbLp);
+
         restartChip = chip(getString(R.string.restart), R.drawable.chip_restart, R.drawable.chip_restart_mark,
                 v -> openRestart());
         head.addView(restartChip);
@@ -1036,6 +1066,44 @@ public final class Home extends Activity {
                 // A shorter top keeps the clock, banner and apps row on one screen.
                 column.setPadding(0, heroShown() ? dp(26) : dp(40), 0, column.getPaddingBottom());
                 adjustAppRowPosition();
+            });
+        });
+    }
+
+    private LinearLayout glanceRow(String tag, int sp, int color) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setVisibility(View.GONE);
+        TextView badge = Ui.text(this, 10, 0x99FFFFFF, Ui.MEDIUM);
+        badge.setText(tag);
+        badge.setLetterSpacing(0.14f);
+        badge.setShadowLayer(dp(4), 0, 0, 0xAA000000);
+        badge.setMinWidth(dp(44));
+        TextView body = Ui.text(this, sp, color, Ui.MEDIUM);
+        body.setSingleLine();
+        body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        body.setShadowLayer(dp(5), 0, 0, 0xAA000000);
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        bLp.rightMargin = dp(10);
+        row.addView(badge, bLp);
+        row.addView(body, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        return row;
+    }
+
+    /** Reads glance.conf off the UI thread; sits beside the clock so the hero banner never shrinks. */
+    private void loadGlance() {
+        io.execute(() -> {
+            Glance g = Glance.load(cfg);
+            ui.post(() -> {
+                if (isDestroyed()) return;
+                boolean hasCal = !g.calendar.isEmpty();
+                boolean hasNote = !g.note.isEmpty();
+                glanceCal.setText(g.calendar);
+                glanceCalRow.setVisibility(hasCal ? View.VISIBLE : View.GONE);
+                glanceNote.setText(g.note);
+                glanceNoteRow.setVisibility(hasNote ? View.VISIBLE : View.GONE);
+                glanceDivider.setVisibility(hasCal || hasNote ? View.VISIBLE : View.GONE);
             });
         });
     }

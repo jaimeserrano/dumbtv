@@ -174,7 +174,8 @@ final class Config {
     /** Folder of wallpapers, next to home.conf, that Background › Image file rotates through. */
     static final String WALLPAPERS = "wallpapers";
     /** Folder and list of {@link Library}, next to home.conf like the wallpapers. */
-    static final String LIBRARY_DIR = "library", LIBRARY_FILE = "library.conf", LIBRARY_CLICKS_FILE = "library-clicks.conf";
+    static final String LIBRARY_DIR = "library", LIBRARY_FILE = "library.conf",
+            LIBRARY_CLICKS_FILE = "library-clicks.conf", GLANCE_FILE = "glance.conf";
     private static final String OFFSET = "wallpaper.offset";
 
     private static final int[] ACCENTS = {
@@ -490,6 +491,13 @@ final class Config {
     /** Click history file for auto-hiding banner titles 7 days after first click. */
     File libraryClicksFile() {
         return new File(shared != null ? shared : dir, LIBRARY_CLICKS_FILE);
+    }
+
+    /** Glanceable calendar + note file synced into the media folder. */
+    File glanceFile() {
+        File media = shared == null ? null : new File(shared, GLANCE_FILE);
+        if (media != null && media.isFile()) return media;
+        return new File(dir, GLANCE_FILE);
     }
 
     private static void addPictures(File folder, List<File> out) {
