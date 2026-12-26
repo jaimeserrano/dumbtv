@@ -28,8 +28,8 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 
@@ -41,6 +41,7 @@ import java.util.concurrent.RejectedExecutionException;
 final class Hero extends FrameLayout {
     static final long INTERVAL_MS = 8000, AFTER_KEY_MS = 15000, FADE_MS = 900;
     static final long SHUFFLE_MS = 30L * 60_000L;
+    static final int MAX_VISIBLE = 8;
     static final int COLLAPSED_DP = 44, EXPANDED_DP = 202;
     private static final float ZOOM = 1.08f;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -60,10 +61,12 @@ final class Hero extends FrameLayout {
     private final LinearLayout dots;
     private final LinearLayout caption;
     private final GradientDrawable ring = new GradientDrawable();
+    private List<Library.Entry> allEntries = new ArrayList<>();
     private List<Library.Entry> entries = new ArrayList<>();
     private String entriesKey = "";
     private int index, top = -1, generation;
     private long lastShuffledAt;
+    private final Random rng = new Random();
     private boolean running;
     private ObjectAnimator fade;
     private static final PathInterpolator EASE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
@@ -213,12 +216,12 @@ final class Hero extends FrameLayout {
         String key = k.toString();
         if (key.equals(entriesKey)) return;
         entriesKey = key;
-        entries = new ArrayList<>(list);
-        shuffleUnpinned();
+        allEntries = new ArrayList<>(list);
+        entries = Library.selectSubset(allEntries, null, MAX_VISIBLE, rng);
         lastShuffledAt = SystemClock.elapsedRealtime();
         generation++;
         rebuildDots();
-        if (list.isEmpty()) {
+        if (entries.isEmpty()) {
             setVisibility(GONE);
             expandedLayer.animate().cancel();
             expandedLayer.setVisibility(INVISIBLE);
@@ -243,36 +246,18 @@ final class Hero extends FrameLayout {
         reschedule(INTERVAL_MS);
     }
 
-    /** Shuffles unpinned recommendations every 30 minutes without disturbing active Hero focus. */
+    /** Picks a fresh shuffled subset (max 8) from the full pool every 30 minutes without disturbing focus. */
     private boolean maybeShuffle() {
-        if (entries.size() < 2 || hasFocus()) return false;
+        if (allEntries.size() < 2 || hasFocus()) return false;
         long now = SystemClock.elapsedRealtime();
         if (lastShuffledAt != 0 && now - lastShuffledAt < SHUFFLE_MS) return false;
-        if (!shuffleUnpinned()) {
-            lastShuffledAt = now;
-            return false;
-        }
+        List<Library.Entry> next = Library.selectSubset(allEntries, entries, MAX_VISIBLE, rng);
         lastShuffledAt = now;
+        if (next.isEmpty()) return false;
+        entries = next;
+        rebuildDots();
         index = 0;
         show(0, false);
-        return true;
-    }
-
-    /** Keeps pinned items (NEW EP / active 2-week binge) first; shuffles the rest in place. */
-    private boolean shuffleUnpinned() {
-        List<Library.Entry> pinned = new ArrayList<>();
-        List<Library.Entry> pool = new ArrayList<>();
-        for (Library.Entry e : entries) {
-            if (e.pinned) pinned.add(e);
-            else pool.add(e);
-        }
-        if (pool.size() < 2) return false;
-        Library.Entry prevFirst = pool.get(0);
-        Collections.shuffle(pool);
-        if (pool.get(0) == prevFirst) Collections.rotate(pool, 1);
-        entries = new ArrayList<>(pinned.size() + pool.size());
-        entries.addAll(pinned);
-        entries.addAll(pool);
         return true;
     }
 

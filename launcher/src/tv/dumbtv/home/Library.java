@@ -16,10 +16,14 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -190,6 +194,63 @@ final class Library {
             if (f.delete()) tmp.renameTo(f);
             else tmp.delete();
         }
+    }
+
+    /**
+     * Picks up to {@code maxVisible} entries for the Hero banner: pinned items ({@code _pin=1},
+     * such as new episodes or active 2-week binges) always come first in order, and remaining slots
+     * are shuffled from the unpinned pool — preferring items not shown in {@code previous} so each
+     * 30-minute rotation brings fresh picks to the front.
+     */
+    static List<Entry> selectSubset(List<Entry> all, List<Entry> previous, int maxVisible, Random rng) {
+        if (all == null || all.isEmpty() || maxVisible <= 0) return new ArrayList<>();
+        List<Entry> pinned = new ArrayList<>();
+        List<Entry> unpinned = new ArrayList<>();
+        for (Entry e : all) {
+            if (e.pinned) pinned.add(e);
+            else unpinned.add(e);
+        }
+        List<Entry> out = new ArrayList<>(Math.min(all.size(), maxVisible));
+        for (Entry e : pinned) {
+            if (out.size() >= maxVisible) break;
+            out.add(e);
+        }
+        int need = maxVisible - out.size();
+        if (need <= 0 || unpinned.isEmpty()) return out;
+
+        Set<String> prevKeys = new HashSet<>();
+        if (previous != null) {
+            for (Entry e : previous) {
+                if (!e.pinned) prevKeys.add(e.key());
+            }
+        }
+        List<Entry> fresh = new ArrayList<>();
+        List<Entry> recent = new ArrayList<>();
+        for (Entry e : unpinned) {
+            if (prevKeys.contains(e.key())) recent.add(e);
+            else fresh.add(e);
+        }
+        Collections.shuffle(fresh, rng);
+        Collections.shuffle(recent, rng);
+        if (fresh.isEmpty() && recent.size() >= 2 && previous != null && !previous.isEmpty()) {
+            // Pool fits in one window; avoid repeating the exact same lead unpinned pick
+            String prevLead = null;
+            for (Entry e : previous) {
+                if (!e.pinned) { prevLead = e.key(); break; }
+            }
+            if (prevLead != null && prevLead.equals(recent.get(0).key())) {
+                Collections.rotate(recent, 1);
+            }
+        }
+        for (Entry e : fresh) {
+            if (out.size() >= maxVisible) break;
+            out.add(e);
+        }
+        for (Entry e : recent) {
+            if (out.size() >= maxVisible) break;
+            out.add(e);
+        }
+        return out;
     }
 
     /** The titles whose picture exists, whose app is installed/enabled, and not expired after click. */
