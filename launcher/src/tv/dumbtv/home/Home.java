@@ -859,6 +859,7 @@ public final class Home extends Activity {
         heroLp.rightMargin = dp(56);
         heroLp.topMargin = dp(2);
         column.addView(hero, heroLp);
+        hero.attachOverlay(root);
         this.column = column;
 
         apps = new Row(Catalog.APPS, getString(R.string.row_apps), column);

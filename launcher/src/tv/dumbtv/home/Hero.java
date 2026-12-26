@@ -4,7 +4,6 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -20,6 +19,7 @@ import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -46,6 +46,7 @@ final class Hero extends FrameLayout {
     private final Handler ui;
     private final ExecutorService io;
     private final FrameLayout expandedLayer;
+    private FrameLayout overlayHost;
     private final LinearLayout pillLayer;
     private final TextView pillTitle, pillApp;
     private final LinearLayout pillDots;
@@ -61,7 +62,8 @@ final class Hero extends FrameLayout {
     private int index, top = -1, generation;
     private boolean running;
     private ObjectAnimator fade;
-    private ValueAnimator heightAnim;
+    private static final PathInterpolator EASE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
+    private static final PathInterpolator EASE_IN_OUT = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
 
     private final Runnable advance = new Runnable() {
         @Override
@@ -92,10 +94,19 @@ final class Hero extends FrameLayout {
         setClipToOutline(true);
 
         expandedLayer = new FrameLayout(c);
+        expandedLayer.setFocusable(false);
+        expandedLayer.setClickable(false);
         expandedLayer.setBackgroundColor(Ui.SURFACE);
+        expandedLayer.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+            }
+        });
+        expandedLayer.setClipToOutline(true);
+        expandedLayer.setForeground(ring);
         expandedLayer.setAlpha(0f);
         expandedLayer.setVisibility(INVISIBLE);
-        addView(expandedLayer, new LayoutParams(MATCH, MATCH));
 
         for (int i = 0; i < 2; i++) {
             ImageView v = new ImageView(c);
@@ -169,9 +180,19 @@ final class Hero extends FrameLayout {
         setVisibility(GONE);
     }
 
+    /** Attaches the GPU-animated expanded card into the root overlay so Apps row never moves. */
+    void attachOverlay(FrameLayout root) {
+        this.overlayHost = root;
+        LayoutParams lp = new LayoutParams(MATCH, dp(EXPANDED_DP), Gravity.BOTTOM);
+        lp.leftMargin = dp(56);
+        lp.rightMargin = dp(56);
+        root.addView(expandedLayer, lp);
+    }
+
     void setAccent(int accent) {
         ring.setStroke(dp(3), accent);
         refreshDots();
+        expandedLayer.invalidate();
         invalidate();
     }
 
@@ -187,6 +208,9 @@ final class Hero extends FrameLayout {
         rebuildDots();
         if (list.isEmpty()) {
             setVisibility(GONE);
+            expandedLayer.animate().cancel();
+            expandedLayer.setVisibility(INVISIBLE);
+            expandedLayer.setAlpha(0f);
             for (ImageView v : images) v.setImageDrawable(null);
             top = -1;
             return;
@@ -240,37 +264,64 @@ final class Hero extends FrameLayout {
     @Override
     protected void onFocusChanged(boolean has, int direction, Rect previous) {
         super.onFocusChanged(has, direction, previous);
-        setForeground(has ? ring : null);
-        animate().scaleX(has ? 1.015f : 1f).scaleY(has ? 1.015f : 1f).setDuration(140).start();
         setExpanded(has);
         updateCaption();
     }
 
-    private void setExpanded(boolean expand) {
-        int targetH = dp(expand ? EXPANDED_DP : COLLAPSED_DP);
-        ViewGroup.LayoutParams lp = getLayoutParams();
-        if (lp != null) {
-            if (heightAnim != null) heightAnim.cancel();
-            int startH = getHeight() > 0 ? getHeight() : lp.height;
-            if (startH != targetH) {
-                heightAnim = ValueAnimator.ofInt(startH, targetH);
-                heightAnim.setDuration(220);
-                heightAnim.setInterpolator(new DecelerateInterpolator());
-                heightAnim.addUpdateListener(a -> {
-                    lp.height = (Integer) a.getAnimatedValue();
-                    setLayoutParams(lp);
-                });
-                heightAnim.start();
-            }
+    private void alignOverlay() {
+        if (overlayHost == null || overlayHost.getHeight() <= 0 || getHeight() <= 0) return;
+        int[] rootLoc = new int[2], selfLoc = new int[2];
+        overlayHost.getLocationInWindow(rootLoc);
+        getLocationInWindow(selfLoc);
+        int bottomFromRoot = Math.max(0, overlayHost.getHeight() - (selfLoc[1] - rootLoc[1] + getHeight()));
+        LayoutParams lp = (LayoutParams) expandedLayer.getLayoutParams();
+        if (lp.bottomMargin != bottomFromRoot) {
+            lp.bottomMargin = bottomFromRoot;
+            expandedLayer.setLayoutParams(lp);
         }
+    }
+
+    private void setExpanded(boolean expand) {
+        expandedLayer.animate().cancel();
+        pillLayer.animate().cancel();
         if (expand) {
-            expandedLayer.setVisibility(VISIBLE);
-            expandedLayer.animate().alpha(1f).setDuration(200).withEndAction(null).start();
-            pillLayer.animate().alpha(0f).setDuration(140).withEndAction(() -> pillLayer.setVisibility(INVISIBLE)).start();
+            alignOverlay();
+            int ew = expandedLayer.getWidth() > 0 ? expandedLayer.getWidth() : getWidth();
+            int eh = expandedLayer.getHeight() > 0 ? expandedLayer.getHeight() : dp(EXPANDED_DP);
+            expandedLayer.setPivotX(ew * 0.5f);
+            expandedLayer.setPivotY(eh);
+            if (expandedLayer.getVisibility() != VISIBLE) {
+                expandedLayer.setAlpha(0f);
+                expandedLayer.setScaleX(0.985f);
+                expandedLayer.setScaleY(0.88f);
+                expandedLayer.setTranslationY(dp(14));
+                expandedLayer.setVisibility(VISIBLE);
+            }
+            expandedLayer.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationY(0f)
+                    .setDuration(260)
+                    .setInterpolator(EASE_OUT)
+                    .withEndAction(null)
+                    .start();
+            pillLayer.animate().alpha(0f).setDuration(140).start();
         } else {
-            pillLayer.setVisibility(VISIBLE);
-            pillLayer.animate().alpha(1f).setDuration(200).withEndAction(null).start();
-            expandedLayer.animate().alpha(0f).setDuration(160).withEndAction(() -> expandedLayer.setVisibility(INVISIBLE)).start();
+            int ew = expandedLayer.getWidth() > 0 ? expandedLayer.getWidth() : getWidth();
+            int eh = expandedLayer.getHeight() > 0 ? expandedLayer.getHeight() : dp(EXPANDED_DP);
+            expandedLayer.setPivotX(ew * 0.5f);
+            expandedLayer.setPivotY(eh);
+            expandedLayer.animate()
+                    .alpha(0f)
+                    .scaleX(0.985f)
+                    .scaleY(0.90f)
+                    .translationY(dp(12))
+                    .setDuration(200)
+                    .setInterpolator(EASE_IN_OUT)
+                    .withEndAction(() -> expandedLayer.setVisibility(INVISIBLE))
+                    .start();
+            pillLayer.animate().alpha(1f).setDuration(200).setInterpolator(EASE_OUT).start();
         }
     }
 
