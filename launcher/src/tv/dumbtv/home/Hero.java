@@ -354,6 +354,24 @@ final class Hero extends FrameLayout {
         return true;
     }
 
+    /** Immediately draws a fresh unseen 8-item subset on user request from the Bento menu. */
+    boolean shuffleNow() {
+        if (allEntries.size() < 2) return false;
+        List<Library.Entry> next = Library.selectSubset(allEntries, entries, MAX_VISIBLE, rng);
+        if (next.isEmpty()) return false;
+        lastShuffledAt = SystemClock.elapsedRealtime();
+        entries = next;
+        rebuildDots();
+        index = 0;
+        show(0, true);
+        pillLayer.animate().cancel();
+        pillLayer.setAlpha(0f);
+        pillLayer.setTranslationY(dp(6));
+        pillLayer.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(EASE_OUT).start();
+        reschedule(INTERVAL_MS);
+        return true;
+    }
+
     void stop() {
         running = false;
         ui.removeCallbacks(advance);

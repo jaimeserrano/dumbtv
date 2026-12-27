@@ -35,6 +35,7 @@ final class QuickOverlay extends FrameLayout {
         boolean isArtEnabled();
         int accent();
         void onToggleClassics();
+        void onShuffleHero();
         void onOpenArt();
         void onOpenOptions();
         void onOpenSettings();
@@ -275,6 +276,12 @@ final class QuickOverlay extends FrameLayout {
                     hide(true);
                     cb.onToggleClassics();
                 });
+        tMode.setLongClickable(true);
+        tMode.setOnLongClickListener(v -> {
+            hide(true);
+            cb.onShuffleHero();
+            return true;
+        });
         View tTimer = bentoTile(c.getString(R.string.bento_timer), timerSub,
                 R.drawable.chip_timer, R.drawable.chip_timer_mark, accent, classics,
                 true, leftMs > 0, this::showTimerPicker);

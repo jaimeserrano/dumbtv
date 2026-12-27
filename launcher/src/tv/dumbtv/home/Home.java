@@ -100,6 +100,8 @@ public final class Home extends Activity {
     private View shade;
     private View tint;
     private View warmWash;
+    private TextView artCaption;
+    private String artCaptionFile;
     private LinearLayout head;
     private TextView clock, date;
     private View glanceDivider;
@@ -693,6 +695,16 @@ public final class Home extends Activity {
         warmWash.setAlpha(0f);
         root.addView(warmWash, new FrameLayout.LayoutParams(MATCH, MATCH));
 
+        artCaption = Ui.text(this, 11, 0x80FFFFFF, Ui.MEDIUM);
+        artCaption.setSingleLine(true);
+        artCaption.setLetterSpacing(0.06f);
+        artCaption.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
+        artCaption.setVisibility(View.GONE);
+        FrameLayout.LayoutParams acLp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.END);
+        acLp.rightMargin = dp(56);
+        acLp.bottomMargin = dp(10);
+        root.addView(artCaption, acLp);
+
         ScrollView scroll = new ScrollView(this) {
             /** Scrolls in whole rows: the focused row shows complete, and a row starts at the top edge. */
             @Override
@@ -919,6 +931,11 @@ public final class Home extends Activity {
             public boolean isArtEnabled() { return "on".equals(cfg.get(Config.ART)); }
             public int accent() { return cfg.accent(); }
             public void onToggleClassics() { toggleHeroMode(); }
+            public void onShuffleHero() {
+                if (hero != null && hero.shuffleNow()) {
+                    Toast.makeText(Home.this, R.string.shuffled_toast, Toast.LENGTH_SHORT).show();
+                }
+            }
             public void onOpenArt() { startActivity(new Intent(Home.this, ArtScreen.class)); }
             public void onOpenOptions() { startActivity(new Intent(Home.this, Options.class)); }
             public void onOpenSettings() { openSettings(); }
@@ -1172,6 +1189,9 @@ public final class Home extends Activity {
             warmWash.animate().cancel();
             if (animate) warmWash.animate().alpha(classics ? 1f : 0f).setDuration(300).start();
             else warmWash.setAlpha(classics ? 1f : 0f);
+        }
+        if (artCaption != null) {
+            artCaption.setTextColor(classics ? 0xA6C99A49 : 0x80FFFFFF);
         }
     }
 
@@ -1659,13 +1679,61 @@ public final class Home extends Activity {
         wallKey = key;
         if (file == null) {
             wall.setImageDrawable(null);
+            updateArtCaption(null);
             return;
         }
+        updateArtCaption(file.getName());
         io.execute(() -> {
             Bitmap b = decode(file, getResources().getDisplayMetrics().widthPixels,
                     getResources().getDisplayMetrics().heightPixels);
             ui.post(() -> {
                 if (key.equals(wallKey)) wall.setImageBitmap(b);
+            });
+        });
+    }
+
+    /** Shows a whisper-quiet museum title for the current wallpaper from art/art.txt, if present. */
+    private void updateArtCaption(String fileName) {
+        if (artCaption == null) return;
+        if (fileName == null) {
+            artCaptionFile = null;
+            artCaption.setVisibility(View.GONE);
+            return;
+        }
+        if (fileName.equals(artCaptionFile)) return;
+        artCaptionFile = fileName;
+        io.execute(() -> {
+            String caption = "";
+            File[] media = getExternalMediaDirs();
+            File artTxt = new File(new File(media.length > 0 && media[0] != null ? media[0] : getFilesDir(), "art"), "art.txt");
+            if (artTxt.isFile()) {
+                List<String> lines = new ArrayList<>();
+                try (java.io.BufferedReader br = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(new java.io.FileInputStream(artTxt), java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) lines.add(line);
+                } catch (java.io.IOException ignored) {
+                }
+                for (String[] row : ArtView.parse(lines)) {
+                    if (fileName.equals(row[0])) {
+                        String title = row.length > 1 ? row[1].trim() : "";
+                        String artist = row.length > 2 ? row[2].trim() : "";
+                        if (!title.isEmpty() && !artist.isEmpty()) caption = title + "  ·  " + artist;
+                        else caption = title;
+                        break;
+                    }
+                }
+            }
+            final String text = caption;
+            ui.post(() -> {
+                if (isDestroyed() || !fileName.equals(artCaptionFile)) return;
+                if (text.isEmpty()) {
+                    artCaption.setVisibility(View.GONE);
+                } else {
+                    artCaption.setText(text);
+                    artCaption.setTextColor(classicsMode() ? 0xA6C99A49 : 0x80FFFFFF);
+                    artCaption.setVisibility(View.VISIBLE);
+                }
             });
         });
     }

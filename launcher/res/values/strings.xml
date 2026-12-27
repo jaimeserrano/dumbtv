@@ -37,8 +37,9 @@
     <string name="bento_pill">Menu</string>
     <string name="bento_title">Quick menu</string>
     <string name="bento_back_hint">Back to close</string>
-    <string name="bento_to_classics">Switch to Classics</string>
-    <string name="bento_to_picks">Switch to Picks</string>
+    <string name="bento_to_classics">Classics · Hold OK: shuffle</string>
+    <string name="bento_to_picks">Picks · Hold OK: shuffle</string>
+    <string name="shuffled_toast">Shuffled fresh picks</string>
     <string name="bento_timer">TV Timer</string>
     <string name="bento_art_mode">Art Mode</string>
     <string name="bento_art_sub">Dachshund Museum</string>

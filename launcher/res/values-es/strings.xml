@@ -35,8 +35,9 @@
     <string name="bento_pill">Menú</string>
     <string name="bento_title">Menú rápido</string>
     <string name="bento_back_hint">Atrás para cerrar</string>
-    <string name="bento_to_classics">Cambiar a Clásicos</string>
-    <string name="bento_to_picks">Cambiar a Sugerencias</string>
+    <string name="bento_to_classics">Clásicos · Mantén OK: mezclar</string>
+    <string name="bento_to_picks">Sugerencias · Mantén OK: mezclar</string>
+    <string name="shuffled_toast">Nuevas sugerencias mezcladas</string>
     <string name="bento_timer">Temporizador</string>
     <string name="bento_art_mode">Modo Arte</string>
     <string name="bento_art_sub">Museo Salchicha</string>
