@@ -335,9 +335,13 @@ public final class Guard extends AccessibilityService {
         if (!AMAZON.contentEquals(pkg)) {
             if ("com.android.systemui".contentEquals(pkg) || "android".contentEquals(pkg)) return;
             if (remapTargetPkg != null && remapTargetPkg.contentEquals(pkg)) {
-                remapUntilMs = 0L;
-                remapTargetPkg = null;
                 uncover();
+                // Keep remapUntilMs alive for the full burst window: AppLaunchActivity's follow-up
+                // AppDetailsActivity can still arrive ~1s AFTER the target app's splash frame!
+                if (SystemClock.elapsedRealtime() >= remapUntilMs) {
+                    remapUntilMs = 0L;
+                    remapTargetPkg = null;
+                }
             } else if (AMAZON_APPSTORE.contentEquals(pkg) && !paused && cls != null) {
                 Config cfg = Config.get(this);
                 cfg.refresh();
