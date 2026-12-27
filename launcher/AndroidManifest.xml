@@ -112,6 +112,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".TimerReceiver"
+            android:exported="false" />
+
         <service
             android:name=".Guard"
             android:label="@string/guard_label"

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Timer icon: minimalist stopwatch body. Hands are chip_timer_mark in the accent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9.5,3h5M12,3v2.5M12,5.5a7.5,7.5 0,1 0,0 15a7.5,7.5 0,1 0,0 -15z" />
+</vector>

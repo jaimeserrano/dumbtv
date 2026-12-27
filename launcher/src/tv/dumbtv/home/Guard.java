@@ -10,16 +10,19 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.TextView;
 
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
@@ -75,6 +78,8 @@ public final class Guard extends AccessibilityService {
 
     private static volatile boolean paused;
     private static Guard running;
+    /** Non-zero when the viewing limit timer just expired and Home should show "Time's up". */
+    private static volatile int pendingTimeUpMin;
     /**
      * elapsedRealtime of the last screen-on, 0 once {@link Home} has acted on it. Set here, and by
      * {@link Keeper} on Fire OS 6, where this service cannot run. Home reads it to
@@ -92,11 +97,13 @@ public final class Guard extends AccessibilityService {
     private final HomeRetry homeRetry = new HomeRetry();
     private final Runnable retry = this::retryHome;
     private final Runnable unseenWake = this::unseenWake;
+    private final Runnable hideTimerPill = this::hideTimerPill;
     private final String[] trace = new String[TRACE_SIZE];
     private final SimpleDateFormat traceDate = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
     private final Date traceNow = new Date();
     private int traceNext;
     private View cover;
+    private TextView timerPill;
     private ViewTreeObserver.OnPreDrawListener pendingDraw;
     private boolean onAmazonHome;
     /** The last window seen was our home screen; false until one is seen. */
@@ -110,6 +117,11 @@ public final class Guard extends AccessibilityService {
                 sleptAt = SystemClock.elapsedRealtime();
                 longSleepWake = false;
                 handler.removeCallbacks(unseenWake);
+                hideTimerPill();
+                if (TvTimer.isActive(c)) {
+                    log("screen off -> canceling active TV timer");
+                    TvTimer.cancel(c);
+                }
                 return;
             }
             long now = SystemClock.elapsedRealtime();
@@ -138,6 +150,87 @@ public final class Guard extends AccessibilityService {
 
     static void home(Context c) {
         home(c, 0);
+    }
+
+    static int takeTimeUp() {
+        int m = pendingTimeUpMin;
+        pendingTimeUpMin = 0;
+        return m;
+    }
+
+    static void handleTimer(Context c, String action) {
+        Guard g = running;
+        if (TvTimer.ACTION_WARN_5.equals(action)) {
+            if (g != null) g.showTimerPill(c.getString(R.string.timer_warn_5), 6000L);
+            return;
+        }
+        if (TvTimer.ACTION_WARN_1.equals(action)) {
+            if (g != null) g.showTimerPill(c.getString(R.string.timer_warn_1), 7000L);
+            return;
+        }
+        if (TvTimer.ACTION_EXPIRE.equals(action)) {
+            int dur = TvTimer.consumeExpired(c);
+            pendingTimeUpMin = dur;
+            if (g != null) {
+                g.log("TV timer expired (" + dur + "m) -> pausing media and returning home");
+                g.hideTimerPill();
+            }
+            paused = false;
+            TvTimer.pauseMedia(c);
+            if (Home.inFront) {
+                Home.showTimeUpIfFront(dur);
+            } else if (g != null) {
+                g.launchWhenCovered();
+            } else {
+                home(c, 0);
+            }
+        }
+    }
+
+    private void showTimerPill(String text, long durationMs) {
+        handler.post(() -> {
+            if (running != this) return;
+            try {
+                WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                if (wm == null) return;
+                if (timerPill == null) {
+                    timerPill = Ui.text(this, 16, Ui.TEXT, Ui.MEDIUM);
+                    timerPill.setPadding(Ui.dp(this, 20), Ui.dp(this, 11), Ui.dp(this, 20), Ui.dp(this, 11));
+                    WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                            WindowManager.LayoutParams.WRAP_CONTENT,
+                            WindowManager.LayoutParams.WRAP_CONTENT,
+                            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                            PixelFormat.TRANSLUCENT);
+                    lp.gravity = Gravity.TOP | Gravity.END;
+                    lp.x = Ui.dp(this, 48);
+                    lp.y = Ui.dp(this, 36);
+                    lp.windowAnimations = 0;
+                    timerPill.setVisibility(View.GONE);
+                    wm.addView(timerPill, lp);
+                }
+                boolean classics = "classics".equals(Config.get(this).get(Config.HERO_MODE, "picks"));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(classics ? 0xD916100A : 0xCC14161C);
+                bg.setCornerRadius(Ui.dp(this, 20));
+                bg.setStroke(Ui.dp(this, 1), classics ? 0x88C99A49 : 0x44FFFFFF);
+                timerPill.setBackground(bg);
+                timerPill.setTextColor(classics ? Ui.CLASSICS_CREAM : Ui.TEXT);
+                timerPill.setText(text);
+                timerPill.setVisibility(View.VISIBLE);
+                handler.removeCallbacks(hideTimerPill);
+                handler.postDelayed(hideTimerPill, durationMs);
+            } catch (RuntimeException e) {
+                log("timerPill failed: " + e);
+            }
+        });
+    }
+
+    private void hideTimerPill() {
+        handler.removeCallbacks(hideTimerPill);
+        if (timerPill != null) timerPill.setVisibility(View.GONE);
     }
 
     private static void home(Context c, long delayMs) {
@@ -210,13 +303,19 @@ public final class Guard extends AccessibilityService {
     public void onDestroy() {
         cancelRetry();
         clearPreDraw();
+        hideTimerPill();
         handler.removeCallbacks(uncover);
         handler.removeCallbacks(launch);
         try {
             unregisterReceiver(screenEvents);
         } catch (IllegalArgumentException ignored) {
         }
-        if (cover != null) ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(cover);
+        WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        if (wm != null) {
+            if (cover != null) wm.removeView(cover);
+            if (timerPill != null) wm.removeView(timerPill);
+        }
+        timerPill = null;
         if (running == this) running = null;
         super.onDestroy();
     }

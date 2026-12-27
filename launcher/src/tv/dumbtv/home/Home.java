@@ -73,11 +73,11 @@ public final class Home extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExecutorService colorIo = Executors.newSingleThreadExecutor();
     private final List<TextView> chips = new ArrayList<>();
-    /** Opens Art mode; shown only with Options › Art mode on. */
-    private TextView artChip;
-    /** Toggles Hero banner between Picks and Classics; shown when library-classics.conf exists. */
-    private TextView classicsChip;
-    private TextView restartChip;
+    /** Single Bento Quick Menu pill; opens the 3x2 frosted overlay (Classics, Timer, Art, Options, Settings, Sleep). */
+    private TextView bentoChip;
+    /** Subtle non-focusable status badge shown beside bentoChip only while a TV timer is running. */
+    private TextView timerBadge;
+    private QuickOverlay overlay;
     private Config cfg;
     private TvInputManager tv;
     private int applied = -1, appsGeneration;
@@ -361,7 +361,23 @@ public final class Home extends Activity {
         registerReceiver(time, f);
         tick();
         current = this;
-        if (!wakeInput()) scheduleIdle(true);
+        int expiredMin = Guard.takeTimeUp();
+        if (expiredMin > 0) {
+            overlay.showTimeUp(expiredMin);
+        } else if (!wakeInput()) {
+            scheduleIdle(true);
+        }
+    }
+
+    /** Called by Guard when the viewing limit timer expires while Home is already in front. */
+    static void showTimeUpIfFront(int durationMin) {
+        Home h = current;
+        if (h != null && h.resumed && h.overlay != null) {
+            h.ui.post(() -> {
+                Guard.takeTimeUp();
+                h.overlay.showTimeUp(durationMin);
+            });
+        }
     }
 
     /** Guard saw the screen come on while this screen was already resumed. */
@@ -500,11 +516,18 @@ public final class Home extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (moving != null) stopMoving();
+        int expiredMin = Guard.takeTimeUp();
+        if (expiredMin > 0 && overlay != null) {
+            overlay.showTimeUp(expiredMin);
+            return;
+        }
+        if (overlay != null && overlay.isOpen()) overlay.hide();
         if (resumed) focusFirst();
     }
 
     @Override
     public void onBackPressed() {
+        if (overlay != null && overlay.onBack()) return;
         focusFirst();
     }
 
@@ -555,9 +578,14 @@ public final class Home extends Activity {
             return true;
         }
         if (code == KeyEvent.KEYCODE_MENU) {
+            if (overlay != null && overlay.isOpen()) {
+                overlay.onBack();
+                return true;
+            }
             View f = getCurrentFocus();
             if (f instanceof Tile) menu((Tile) f);
             else if (f == hero && hero.current() != null) heroMenu(hero.current());
+            else if (overlay != null) overlay.showBento();
             else startActivity(new Intent(this, Options.class));
             return true;
         }
@@ -840,19 +868,21 @@ public final class Home extends Activity {
         glanceBox.addView(glanceNoteRow, nrLp);
         head.addView(glanceBox, gbLp);
 
-        restartChip = chip(getString(R.string.restart), R.drawable.chip_restart, R.drawable.chip_restart_mark,
-                v -> openRestart());
-        head.addView(restartChip);
-        classicsChip = chip(getString(R.string.classics), R.drawable.chip_classics, R.drawable.chip_classics_mark,
-                v -> toggleHeroMode());
-        head.addView(classicsChip);
-        artChip = chip(getString(R.string.art), R.drawable.chip_art, R.drawable.chip_art_mark,
-                v -> startActivity(new Intent(this, ArtScreen.class)));
-        head.addView(artChip);
-        head.addView(chip(getString(R.string.options), R.drawable.chip_options, R.drawable.chip_options_mark,
-                v -> startActivity(new Intent(this, Options.class))));
-        head.addView(chip(getString(R.string.settings), R.drawable.chip_settings, R.drawable.chip_settings_mark,
-                v -> openSettings()));
+        timerBadge = Ui.text(this, 13, Ui.CHIP_TEXT, Ui.MEDIUM);
+        timerBadge.setGravity(Gravity.CENTER);
+        timerBadge.setFocusable(false);
+        timerBadge.setClickable(false);
+        timerBadge.setPadding(dp(12), dp(9), dp(14), dp(9));
+        timerBadge.setCompoundDrawablePadding(dp(6));
+        timerBadge.setVisibility(View.GONE);
+        LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        tbLp.leftMargin = dp(8);
+        tbLp.topMargin = dp(6);
+        head.addView(timerBadge, tbLp);
+
+        bentoChip = chip(getString(R.string.bento_pill), R.drawable.chip_bento, R.drawable.chip_bento_mark,
+                v -> overlay.showBento());
+        head.addView(bentoChip);
         column.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
         // Home position › Bottom: the page fills the screen (setFillViewport), and this stretch
         // takes what the banner and the rows leave of it, so they sit on the bottom edge. When
@@ -882,6 +912,46 @@ public final class Home extends Activity {
         allApps = new Row(Catalog.ALL_APPS, getString(R.string.row_all_apps), column);
         allApps.setVisible(false);
         inputs = new Row(Catalog.INPUTS, getString(R.string.row_inputs), column);
+
+        overlay = new QuickOverlay(this, ui, new QuickOverlay.Callbacks() {
+            public boolean isClassics() { return classicsMode(); }
+            public boolean hasClassics() { return cfg.hasClassics() && "on".equals(cfg.get(Config.LIBRARY)); }
+            public boolean isArtEnabled() { return "on".equals(cfg.get(Config.ART)); }
+            public int accent() { return cfg.accent(); }
+            public void onToggleClassics() { toggleHeroMode(); }
+            public void onOpenArt() { startActivity(new Intent(Home.this, ArtScreen.class)); }
+            public void onOpenOptions() { startActivity(new Intent(Home.this, Options.class)); }
+            public void onOpenSettings() { openSettings(); }
+            public void onOpenSleep() { openRestart(); }
+            public void onTimerSet(int minutes) {
+                TvTimer.start(Home.this, minutes);
+                updateTimerBadge(classicsMode());
+                String msg = minutes > 0
+                        ? getString(R.string.timer_set_toast, TvTimer.formatPreset(minutes))
+                        : getString(R.string.timer_off_toast);
+                Toast.makeText(Home.this, msg, Toast.LENGTH_SHORT).show();
+            }
+            public void onTimeUpStop() {
+                updateTimerBadge(classicsMode());
+                focusFirst();
+            }
+            public void onTimeUpExtend(int minutes) {
+                TvTimer.start(Home.this, minutes);
+                updateTimerBadge(classicsMode());
+                Toast.makeText(Home.this,
+                        getString(R.string.timer_extended_toast, minutes), Toast.LENGTH_SHORT).show();
+                focusFirst();
+            }
+            public void onTimeUpRest() {
+                updateTimerBadge(classicsMode());
+                startActivity(new Intent(Home.this, ArtScreen.class));
+            }
+            public void onClosed() {
+                if (bentoChip != null && bentoChip.getVisibility() == View.VISIBLE) bentoChip.requestFocus();
+                else focusFirst();
+            }
+        });
+        root.addView(overlay, new FrameLayout.LayoutParams(MATCH, MATCH));
         return root;
     }
 
@@ -1000,9 +1070,7 @@ public final class Home extends Activity {
             chipLook(c, c.isFocused());
             c.setVisibility(locked() ? View.GONE : View.VISIBLE);
         }
-        if (!"on".equals(cfg.get(Config.ART))) artChip.setVisibility(View.GONE);
-        if (!"on".equals(cfg.get(Config.RESTART))) restartChip.setVisibility(View.GONE);
-        styleClassicsChip();
+        styleAllChips(classicsMode());
         meter.setVisibility("on".equals(cfg.get(Config.MEMORY)) ? View.VISIBLE : View.GONE);
         meter.setAccent(accent);
         hero.setAccent(accent);
@@ -1119,10 +1187,6 @@ public final class Home extends Activity {
         }
     }
 
-    private void styleClassicsChip() {
-        styleAllChips(classicsMode());
-    }
-
     private void styleAllChips(boolean classics) {
         boolean icons = iconChips();
         int accent = classics ? Ui.CLASSICS_GOLD : cfg.accent();
@@ -1130,15 +1194,8 @@ public final class Home extends Activity {
         int idleText = classics ? Ui.CLASSICS_GOLD_LIGHT : Ui.CHIP_TEXT;
         int focusedText = classics ? Ui.CLASSICS_INK : Ui.ink(accent);
 
-        if (classicsChip != null) {
-            boolean show = !locked() && "on".equals(cfg.get(Config.LIBRARY)) && cfg.hasClassics();
-            classicsChip.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show) {
-                int shape = classics ? R.drawable.chip_picks : R.drawable.chip_classics;
-                int mark = classics ? R.drawable.chip_picks_mark : R.drawable.chip_classics_mark;
-                classicsChip.setTag(new int[] {shape, mark});
-                classicsChip.setContentDescription(getString(classics ? R.string.picks : R.string.classics));
-            }
+        if (bentoChip != null) {
+            bentoChip.setVisibility(locked() ? View.GONE : View.VISIBLE);
         }
 
         for (TextView c : chips) {
@@ -1149,6 +1206,26 @@ public final class Home extends Activity {
                     accent, idleText, focusedText, dp(22)) : null, null, null, null);
             chipLook(c, c.isFocused());
         }
+        updateTimerBadge(classics);
+    }
+
+    private void updateTimerBadge(boolean classics) {
+        if (timerBadge == null) return;
+        long leftMs = TvTimer.remainingMs(this);
+        if (leftMs <= 0L || locked()) {
+            timerBadge.setVisibility(View.GONE);
+            return;
+        }
+        int accent = classics ? Ui.CLASSICS_GOLD : cfg.accent();
+        int bg = classics ? Ui.CLASSICS_GLASS : Ui.CHIP_IDLE;
+        int fg = classics ? Ui.CLASSICS_GOLD_LIGHT : Ui.CHIP_TEXT;
+        timerBadge.setBackground(Ui.round(bg, dp(18)));
+        timerBadge.setTextColor(fg);
+        timerBadge.setCompoundDrawablesRelative(Ui.chipIcon(
+                getDrawable(R.drawable.chip_timer), getDrawable(R.drawable.chip_timer_mark),
+                accent, fg, Ui.ink(accent), dp(16)), null, null, null);
+        timerBadge.setText(TvTimer.formatBadge(leftMs));
+        timerBadge.setVisibility(View.VISIBLE);
     }
 
     /** Reads the library folder off the UI thread; the banner hides while it has no titles. */
@@ -1520,6 +1597,7 @@ public final class Home extends Activity {
         if (meter.getVisibility() == View.VISIBLE) {
             meter.update((android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE));
         }
+        updateTimerBadge(classicsMode());
         // hourly and time-of-day rotations change while the screen stays open; a no-op otherwise
         background();
     }
