@@ -52,6 +52,8 @@ final class Config {
      * Stops {@code idle_input}: "off", or until an epoch time in ms. Unset or "0" lets it run.
      */
     static final String IDLE_PAUSE = "idle_pause";
+    /** Optional package to launch when Fire OS redirects an uninstalled branded remote button (e.g. Peacock) to Appstore. */
+    static final String APPSTORE_REMAP = "appstore_remap";
 
     static final class Choice {
         final String key, title;

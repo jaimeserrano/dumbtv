@@ -67,6 +67,10 @@ public final class Guard extends AccessibilityService {
     private static final String AMAZON_MENU = "com.amazon.tv.launcher.util.MenuNavigationHelperActivity";
     private static final String AMAZON_SETTINGS = "com.amazon.tv.settings.v2";
     private static final String AMAZON_AMBIENT = "com.amazon.tv.ftvambient";
+    private static final String AMAZON_APPSTORE = "com.amazon.venezia";
+    private static final String AMAZON_APPSTORE_LAUNCH = "com.amazon.venezia.pdi.AppLaunchActivity";
+    private static final String AMAZON_APPSTORE_DETAILS = "com.amazon.venezia.details.AppDetailsActivity";
+    private static final long REMAP_WINDOW_MS = 3500L;
     private static final long COVER_MAX_MS = 1500;
     private static final long LAUNCH_FALLBACK_MS = 150;
     private static final long SHOWN_DELAY_MS = Build.VERSION.SDK_INT >= 34 ? 300 : 0;
@@ -110,6 +114,8 @@ public final class Guard extends AccessibilityService {
     private boolean lastSawHome;
     private boolean longSleepWake;
     private long sleptAt;
+    private long remapUntilMs;
+    private String remapTargetPkg;
     private final BroadcastReceiver screenEvents = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -328,6 +334,31 @@ public final class Guard extends AccessibilityService {
         log("window " + pkg + "/" + cls);
         if (!AMAZON.contentEquals(pkg)) {
             if ("com.android.systemui".contentEquals(pkg) || "android".contentEquals(pkg)) return;
+            if (remapTargetPkg != null && remapTargetPkg.contentEquals(pkg)) {
+                remapUntilMs = 0L;
+                remapTargetPkg = null;
+                uncover();
+            } else if (AMAZON_APPSTORE.contentEquals(pkg) && !paused && cls != null) {
+                Config cfg = Config.get(this);
+                cfg.refresh();
+                String remap = cfg.get(Config.APPSTORE_REMAP, null);
+                if (remap != null && !remap.trim().isEmpty()) {
+                    String target = remap.trim();
+                    long now = SystemClock.elapsedRealtime();
+                    if (AMAZON_APPSTORE_LAUNCH.contentEquals(cls)) {
+                        log("branded button AppLaunchActivity -> remapping to " + target);
+                        remapUntilMs = now + REMAP_WINDOW_MS;
+                        remapTargetPkg = target;
+                        launchRemap(target);
+                        return;
+                    }
+                    if (now < remapUntilMs && AMAZON_APPSTORE_DETAILS.contentEquals(cls)) {
+                        log("swallowing follow-up AppDetailsActivity -> " + target);
+                        launchRemap(target);
+                        return;
+                    }
+                }
+            }
             boolean own = getPackageName().contentEquals(pkg);
             if (own && !OwnWindow.showsWhatIsInFront(cls, View.class.getName(),
                     Home.class.getName(), Home.inFront)) return;
@@ -353,6 +384,25 @@ public final class Guard extends AccessibilityService {
         }
         homeRetry.request();
         retryHome();
+    }
+
+    /** Opens a remapped branded-button package (e.g. Peacock -> YouTube) immediately via system_server alarm. */
+    private void launchRemap(String targetPkg) {
+        Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(targetPkg);
+        if (i == null) i = getPackageManager().getLaunchIntentForPackage(targetPkg);
+        if (i == null) {
+            log("remap target not found: " + targetPkg);
+            return;
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        PendingIntent pi = PendingIntent.getActivity(this, 2, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE,
+                ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle());
+        cover();
+        AlarmManager alarms = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (alarms != null) {
+            alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + SHOWN_DELAY_MS, pi);
+        }
     }
 
     /** Retain a throttled HOME event: Fire OS may leave Amazon Home on top after a burst. */
